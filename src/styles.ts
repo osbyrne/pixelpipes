@@ -21,16 +21,6 @@ export const styles = stylex.create({
     gap: 26,
     backgroundColor: "#202220",
   },
-  brand: {
-    display: "flex",
-    alignItems: "center",
-    gap: 10,
-    fontFamily: "Space Grotesk, sans-serif",
-    fontWeight: 600,
-    fontSize: 23,
-    letterSpacing: "-1px",
-    width: 202,
-  },
   body: { display: "flex", flex: 1, minHeight: 0 },
   rail: {
     width: 60,

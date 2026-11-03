@@ -119,14 +119,6 @@ export function Sidebar() {
           <Icon name="plus" size={16} />
           Add a step<span>⌘ K</span>
         </button>
-        <div class="sidebar-note">
-          <span class="little-spark">✳</span>
-          <p>
-            A little change.
-            <br />A whole new perspective.
-          </p>
-          <span>Your original is always safe.</span>
-        </div>
       </Show>
       <Show when={tab() === "files"}>
         <div class="files-panel">
@@ -168,10 +160,6 @@ export function Sidebar() {
           </Show>
         </div>
       </Show>
-      <div class="sidebar-footer">
-        <span class="local-dot" /> Local workspace
-        <Icon name="down" size={12} />
-      </div>
     </aside>
   );
 }

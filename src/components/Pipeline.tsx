@@ -30,7 +30,6 @@ export function Pipeline() {
           <span class="pill">{steps().length} edits</span>
         </div>
         <div>
-          <span class="pipeline-hint">Your process, connected.</span>
           <IconButton
             name="minus"
             title="Zoom pipeline out"

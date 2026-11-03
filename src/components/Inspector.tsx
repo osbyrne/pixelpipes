@@ -228,14 +228,6 @@ export function Inspector() {
           </div>
         </div>
       </Show>
-      <div class="inspector-bottom">
-        <Icon name="layers" size={16} />
-        <p>
-          Make it yours.
-          <br />
-          <span>You can always go back.</span>
-        </p>
-      </div>
     </aside>
   );
 }

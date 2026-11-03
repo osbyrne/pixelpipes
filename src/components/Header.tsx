@@ -8,7 +8,6 @@ export function Header() {
     project,
     undoStack,
     redoStack,
-    notify,
     undo,
     redo,
     openImport,
@@ -16,10 +15,6 @@ export function Header() {
   } = useEditor();
   return (
     <header {...stylex.attrs(s.header)}>
-      <a {...stylex.attrs(s.brand)} href="/" aria-label="Pixelpipes home">
-        <img class="brand-mark" src="/icon.svg" width="27" height="27" alt="" />
-        pixelpipes<span class="beta">BETA</span>
-      </a>
       <div class="project-crumb">
         <span class="muted">Workspace</span>
         <Icon name="chevron" size={13} />
@@ -61,15 +56,6 @@ export function Header() {
           <Icon name="export" size={16} />
           Export
           <Icon name="down" size={13} />
-        </button>
-        <button
-          class="avatar"
-          title="Local workspace"
-          onClick={() =>
-            notify("Your private workspace. Everything stays in your browser.")
-          }
-        >
-          JD
         </button>
       </div>
     </header>

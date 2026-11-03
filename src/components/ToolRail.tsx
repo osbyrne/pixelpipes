@@ -38,13 +38,6 @@ export function ToolRail() {
           title="Help & shortcuts"
           onClick={() => setModal("help")}
         />
-        <button
-          class="tiny-avatar"
-          title="Workspace settings"
-          onClick={() => setModal("project")}
-        >
-          J
-        </button>
       </div>
     </nav>
   );
