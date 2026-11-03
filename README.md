@@ -15,6 +15,20 @@ bun run dev
 
 Open the local Vite URL (normally http://localhost:5173).
 
+To open the live development page from any device, install
+[cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
+and run:
+
+```sh
+bun run dev --remote
+```
+
+This starts Vite on localhost and a Cloudflare Quick Tunnel. Open the printed
+`https://….trycloudflare.com` URL; anyone with this link can access the dev server.
+Live reload stays enabled. Ctrl+C stops both processes. The URL changes each time
+the tunnel starts, and both processes must stay running (use tmux when working
+over SSH). Vite options can still be passed, for example `bun run dev --remote --port 5174`.
+
 ```sh
 bun run build       # Type-check and create a production build
 bun run preview     # Serve the production build
