@@ -1,0 +1,28 @@
+{
+  "name": "pixelpipes",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "test": "bun test --conditions=browser",
+    "test:browser": "bun scripts/smoke.ts"
+  },
+  "dependencies": {
+    "solid-js": "2.0.0-rc.20",
+    "@solidjs/web": "2.0.0-rc.20",
+    "@stylexjs/stylex": "^0.19.1",
+    "effect": "^4.1.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.64.1",
+    "@solidjs/vite-plugin": "3.0.0-next.55",
+    "@stylexjs/unplugin": "^0.19.1",
+    "@types/bun": "latest",
+    "prettier": "^3.9.10",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.5"
+  }
+}
