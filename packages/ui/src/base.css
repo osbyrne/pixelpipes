@@ -1,0 +1,81 @@
+:root {
+  --pixel-accent: #c8e991;
+  --pixel-accent-strong: #d2ef96;
+  --pixel-dialog-backdrop: #0009;
+  --pixel-dialog-surface: #242722;
+  --pixel-dialog-border: #464c40;
+}
+
+@layer reset, base;
+@layer reset {
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    font-family: "DM Sans", sans-serif;
+    font-size: 12px;
+    -webkit-font-smoothing: antialiased;
+  }
+  button,
+  input,
+  select {
+    font: inherit;
+  }
+  button,
+  a,
+  input {
+    -webkit-tap-highlight-color: transparent;
+  }
+  button {
+    color: inherit;
+  }
+  button:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  button {
+    cursor: pointer;
+  }
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible {
+    outline: 2px solid #d2ef96;
+    outline-offset: 3px;
+  }
+  button {
+    transition:
+      background 0.15s,
+      color 0.15s,
+      border-color 0.15s;
+  }
+  svg {
+    flex-shrink: 0;
+  }
+  button {
+    user-select: none;
+  }
+  input[type="range"] {
+    cursor: pointer;
+  }
+  ::selection {
+    background: #d2ef96;
+    color: #20261b;
+  }
+  ::-webkit-scrollbar {
+    height: 5px;
+    width: 5px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #4b5144;
+    border-radius: 9px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}

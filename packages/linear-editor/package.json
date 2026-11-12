@@ -1,0 +1,22 @@
+{
+  "name": "@pixel/linear-editor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./backend": "./src/backend.ts",
+    "./image": "./src/image.ts",
+    "./project": "./src/project.ts"
+  },
+  "dependencies": {
+    "@pixel/effects": "workspace:*",
+    "@pixel/image-runtime": "workspace:*",
+    "effect": "catalog:"
+  },
+  "peerDependencies": {
+    "solid-js": "catalog:"
+  },
+  "devDependencies": {
+    "solid-js": "catalog:"
+  }
+}

@@ -1,16 +1,47 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const remote = process.argv.includes("--remote");
-const args = process.argv.slice(2).filter((arg) => arg !== "--remote");
-const informational = args.some((arg) =>
-  ["--help", "-h", "--version", "-v"].includes(arg),
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const args = process.argv.slice(2);
+const remote = args.includes("--remote");
+const all = args.includes("--all");
+const value = (key: string) => {
+  const index = args.indexOf(key);
+  return index >= 0 ? args[index + 1] : undefined;
+};
+const passthrough = args.filter(
+  (arg, index) =>
+    !["--remote", "--all", "--app", "--port"].includes(arg) &&
+    args[index - 1] !== "--app" &&
+    args[index - 1] !== "--port",
 );
-const tunnelMode = remote && !informational;
-const cloudflared = Bun.which("cloudflared");
+const requestedApp = value("--app") ?? "pixelpipes";
+const appConfigs = {
+  pixelpipes: { root: resolve(root, "apps/pixelpipes"), port: 5173 },
+  pixelmod: { root: resolve(root, "apps/pixelmod"), port: 5174 },
+  pixeltree: { root: resolve(root, "apps/pixeltree"), port: 5175 },
+} as const;
 
-if (tunnelMode && !cloudflared) {
+if (remote && all) throw new Error("Tunnel mode supports one app at a time.");
+if (!(requestedApp in appConfigs))
+  throw new Error(`Unknown app: ${requestedApp}`);
+
+const configuredPort = Number(value("--port"));
+const selected = appConfigs[requestedApp as keyof typeof appConfigs];
+const targets = all
+  ? Object.entries(appConfigs).map(([name, config]) => ({ name, ...config }))
+  : [
+      {
+        name: requestedApp,
+        ...selected,
+        port: Number.isInteger(configuredPort) && configuredPort > 0
+          ? configuredPort
+          : selected.port,
+      },
+    ];
+const cloudflared = remote ? Bun.which("cloudflared") : undefined;
+if (remote && !cloudflared) {
   console.error(
     "Remote development requires cloudflared on PATH. Install it from https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/",
   );
@@ -53,45 +84,55 @@ const viteBin = join(
   dirname(fileURLToPath(import.meta.resolve("vite/package.json"))),
   "bin/vite.js",
 );
-const vite = track(
-  spawn(
-    process.execPath,
-    [
-      viteBin,
-      "--host",
-      tunnelMode ? "127.0.0.1" : "0.0.0.0",
-      ...(tunnelMode
-        ? ["--port", "5173", "--strictPort", "--clearScreen", "false"]
-        : []),
-      ...args,
-    ],
-    { stdio: ["inherit", tunnelMode ? "pipe" : "inherit", "inherit"] },
-  ),
-  "Vite",
-);
 
-if (tunnelMode) {
-  console.log(
-    "Remote mode: the preview will be public to anyone with its URL.",
+function startVite(name: string, appRoot: string, port: number) {
+  const serverHost = remote ? "127.0.0.1" : "0.0.0.0";
+  const child = track(
+    spawn(
+      process.execPath,
+      [
+        viteBin,
+        appRoot,
+        "--config",
+        join(appRoot, "vite.config.ts"),
+        "--host",
+        serverHost,
+        "--port",
+        String(port),
+        "--strictPort",
+        ...passthrough,
+      ],
+      {
+        cwd: appRoot,
+        stdio: ["inherit", remote ? "pipe" : "inherit", "inherit"],
+      },
+    ),
+    `Vite (${name})`,
   );
-  let output = "";
-  let tunnelStarted = false;
-  vite.stdout!.on("data", (chunk: Buffer) => {
-    process.stdout.write(chunk);
-    if (tunnelStarted || stopping) return;
-    output += chunk.toString().replace(/\x1b\[[0-9;]*m/g, "");
-    const localUrl = output.match(/Local:\s+(http:\/\/[^\s]+)/)?.[1];
-    if (!localUrl) return;
-    tunnelStarted = true;
-    track(
-      spawn(
-        cloudflared!,
-        ["tunnel", "--url", localUrl, "--http-host-header", "localhost"],
-        {
-          stdio: "inherit",
-        },
-      ),
-      "Cloudflare Tunnel",
+
+  if (remote) {
+    console.log(
+      "Remote mode: the preview will be public to anyone with its URL.",
     );
-  });
+    let output = "";
+    let tunnelStarted = false;
+    child.stdout!.on("data", (chunk: Buffer) => {
+      process.stdout.write(chunk);
+      if (tunnelStarted || stopping) return;
+      output += chunk.toString().replace(/\x1b\[[0-9;]*m/g, "");
+      const localUrl = output.match(/Local:\s+(http:\/\/[^\s]+)/)?.[1];
+      if (!localUrl) return;
+      tunnelStarted = true;
+      track(
+        spawn(
+          cloudflared!,
+          ["tunnel", "--url", localUrl, "--http-host-header", "localhost"],
+          { stdio: "inherit" },
+        ),
+        "Cloudflare Tunnel",
+      );
+    });
+  }
 }
+
+for (const target of targets) startVite(target.name, target.root, target.port);
