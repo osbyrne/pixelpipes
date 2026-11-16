@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import type { Step } from "@pixel/effects";
 import { exportImageBlob } from "./export";
 import { imageHash } from "./hash";
+import { stageKeys } from "./stage-cache";
 import { createProcessingWorker } from "./worker";
 import type { WorkerResponse } from "./worker-protocol";
 
@@ -72,7 +73,14 @@ export function createRenderer(options: RendererOptions = {}) {
   const urls = new Map<string, { url: string; refs: number }>();
   const pending = new Map<
     number,
-    { targetId: string; assetId: string; requestId: number; revision: number }
+    {
+      targetId: string;
+      assetId: string;
+      requestId: number;
+      revision: number;
+      /** Stage URLs the worker was told not to re-encode; held until the job settles. */
+      pinned: string[];
+    }
   >();
   const listeners = new Set<(result: TargetRenderResult) => void>();
   const makeUrl = options.createObjectURL ?? URL.createObjectURL.bind(URL);
@@ -80,6 +88,23 @@ export function createRenderer(options: RendererOptions = {}) {
   let worker: WorkerLike | undefined;
   let nextJobId = 0;
   let disposed = false;
+
+  const releaseKey = (key: string) => {
+    const resource = urls.get(key);
+    if (!resource) return;
+    resource.refs -= 1;
+    if (resource.refs <= 0) {
+      revokeUrl(resource.url);
+      urls.delete(key);
+    }
+  };
+
+  const settleJob = (jobId: number) => {
+    const info = pending.get(jobId);
+    pending.delete(jobId);
+    if (info) for (const key of info.pinned) releaseKey(key);
+    return info;
+  };
 
   const emit = (result: TargetRenderResult) => {
     targets.set(result.targetId, result);
@@ -91,8 +116,17 @@ export function createRenderer(options: RendererOptions = {}) {
     worker = (options.workerFactory ?? createProcessingWorker)();
     worker.onmessage = ({ data }) => {
       const info = pending.get(data.id);
-      pending.delete(data.id);
       if (!info) return;
+      try {
+        handleResponse(data, info);
+      } finally {
+        settleJob(data.id);
+      }
+    };
+    const handleResponse = (
+      data: WorkerResponse,
+      info: NonNullable<ReturnType<typeof pending.get>>,
+    ) => {
       const current = targets.get(info.targetId);
       if (
         !current ||
@@ -138,15 +172,7 @@ export function createRenderer(options: RendererOptions = {}) {
           histogram: data.histogram ?? [],
         });
       } catch (error) {
-        for (const key of stageRefs) {
-          const resource = urls.get(key);
-          if (!resource) continue;
-          resource.refs -= 1;
-          if (resource.refs <= 0) {
-            revokeUrl(resource.url);
-            urls.delete(key);
-          }
-        }
+        for (const key of stageRefs) releaseKey(key);
         emit({
           ...current,
           status: "error",
@@ -160,8 +186,8 @@ export function createRenderer(options: RendererOptions = {}) {
       }
     };
     worker.onerror = () => {
-      for (const [id, info] of pending) {
-        pending.delete(id);
+      for (const id of [...pending.keys()]) {
+        const info = settleJob(id)!;
         const current = targets.get(info.targetId);
         if (
           current?.status === "pending" &&
@@ -185,15 +211,7 @@ export function createRenderer(options: RendererOptions = {}) {
     const stageKeys = refs.get(targetId);
     refs.delete(targetId);
     if (!stageKeys) return;
-    for (const key of stageKeys) {
-      const resource = urls.get(key);
-      if (!resource) continue;
-      resource.refs -= 1;
-      if (resource.refs <= 0) {
-        revokeUrl(resource.url);
-        urls.delete(key);
-      }
-    }
+    for (const key of stageKeys) releaseKey(key);
   };
 
   const importBlob = (blob: Blob, filename: string) =>
@@ -272,6 +290,18 @@ export function createRenderer(options: RendererOptions = {}) {
     const activeJobs: number[] = [];
     for (const target of request.targets) {
       const asset = assets.get(target.assetId);
+      // Pin previews this job can reuse before releasing the target's old
+      // results, so neither that release nor another target can revoke them
+      // while the worker is busy.
+      const pinned = asset
+        ? stageKeys(
+            asset.sourceHash,
+            target.steps,
+            asset.previewWidth,
+            asset.previewHeight,
+          ).filter((key) => urls.has(key))
+        : [];
+      for (const key of pinned) urls.get(key)!.refs += 1;
       releaseTargetResults(target.targetId);
       const state: TargetRenderResult = {
         targetId: target.targetId,
@@ -296,6 +326,7 @@ export function createRenderer(options: RendererOptions = {}) {
         assetId: target.assetId,
         requestId: request.requestId,
         revision: request.revision,
+        pinned,
       });
       activeJobs.push(jobId);
       workerInstance().postMessage({
@@ -309,7 +340,7 @@ export function createRenderer(options: RendererOptions = {}) {
         width: asset.previewWidth,
         height: asset.previewHeight,
         steps: [...target.steps],
-        known: [...urls.keys()],
+        known: pinned,
       });
     }
     return activeJobs;
@@ -319,7 +350,7 @@ export function createRenderer(options: RendererOptions = {}) {
     releaseTargetResults(targetId);
     targets.delete(targetId);
     for (const [id, info] of pending) {
-      if (info.targetId === targetId) pending.delete(id);
+      if (info.targetId === targetId) settleJob(id);
     }
   };
 

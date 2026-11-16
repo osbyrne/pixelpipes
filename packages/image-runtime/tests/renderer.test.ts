@@ -17,8 +17,10 @@ class FakeWorker {
   onmessage: ((event: MessageEvent) => void) | null = null;
   onerror: ((event: ErrorEvent) => void) | null = null;
   terminated = false;
+  posted: any[] = [];
   postMessage(message: any) {
     if (message.remove) return;
+    this.posted.push(message);
     const keys = stageKeys(
       message.sourceHash,
       message.steps as Step[],
@@ -37,7 +39,10 @@ class FakeWorker {
           stages: keys.map((key: string, index: number) => ({
             key,
             hash: `${message.steps[index].type}-${message.steps[index].value}`,
-            blob: new Blob([`preview-${key}`], { type: "image/png" }),
+            // Like processor.worker.ts, skip encoding stages the renderer already has.
+            blob: message.known.includes(key)
+              ? undefined
+              : new Blob([`preview-${key}`], { type: "image/png" }),
           })),
           histogram: [],
         },
@@ -199,5 +204,65 @@ describe("renderer session", () => {
     expect(revoked).toContain(sharedUrl);
     renderer.dispose();
     expect(worker.terminated).toBe(true);
+  });
+
+  test("re-renders a duplicate image after a later step changes", async () => {
+    const renderer = makeRenderer();
+    const first = await importAsset(renderer);
+    const second = await importAsset(renderer);
+    expect(second.sourceHash).toBe(first.sourceHash);
+    const exposure = step("exposure", 0.5);
+    const submit = (revision: number, steps: Step[]) =>
+      renderer.submit({
+        requestId: revision,
+        revision,
+        targets: [first, second].map((asset) => ({
+          targetId: asset.id,
+          assetId: asset.id,
+          steps,
+        })),
+      });
+    submit(2, [exposure, step("contrast", 10)]);
+    await wait();
+    submit(3, [exposure, step("contrast", 20)]);
+    await wait();
+    for (const asset of [first, second]) {
+      const result = renderer.getTarget(asset.id)!;
+      expect(result.status).toBe("success");
+      expect(revoked).not.toContain(result.stages[0].url);
+    }
+    // The unchanged exposure stage was reused rather than re-encoded.
+    expect(worker.posted.at(-1).known).toHaveLength(1);
+    renderer.dispose();
+  });
+
+  test("keeps a reused preview alive when its other owner is released mid-render", async () => {
+    const renderer = makeRenderer();
+    const asset = await importAsset(renderer);
+    const exposure = step("exposure", 0.5);
+    renderer.submit({
+      requestId: 2,
+      revision: 2,
+      targets: [
+        { targetId: "parent", assetId: asset.id, steps: [exposure] },
+        { targetId: "child", assetId: asset.id, steps: [exposure, step("contrast", 10)] },
+      ],
+    });
+    await wait();
+    renderer.submit({
+      requestId: 3,
+      revision: 3,
+      targets: [
+        { targetId: "child", assetId: asset.id, steps: [exposure, step("contrast", 20)] },
+      ],
+    });
+    renderer.releaseTarget("parent");
+    await wait();
+    const child = renderer.getTarget("child")!;
+    expect(child.status).toBe("success");
+    expect(revoked).not.toContain(child.stages[0].url);
+    renderer.releaseTarget("child");
+    expect(revoked).toContain(child.stages[0].url);
+    renderer.dispose();
   });
 });
