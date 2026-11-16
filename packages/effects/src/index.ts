@@ -60,6 +60,22 @@ export const definitions: Record<
     unit: "",
   },
 };
+/** Longest side of the downscaled previews the editors render. */
+export const PREVIEW_MAX_SIZE = 800;
+
+/** Preview dimensions for an image, matching the renderer's downscale. */
+export function previewSize(width: number, height: number) {
+  const scale = Math.min(
+    1,
+    PREVIEW_MAX_SIZE / width,
+    PREVIEW_MAX_SIZE / height,
+  );
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  };
+}
+
 export function processPixels(
   source: Uint8ClampedArray,
   width: number,
@@ -67,6 +83,9 @@ export function processPixels(
   steps: Step[],
 ) {
   const data = new Uint8ClampedArray(source);
+  // Grain is seeded on the preview grid so a full-resolution export shows the
+  // same grain, scaled up, as the preview it was edited against.
+  const grid = previewSize(width, height);
   for (const step of steps) {
     if (!step.enabled || step.value === 0) continue;
     const v = step.value;
@@ -103,7 +122,17 @@ export function processPixels(
           break;
         }
         case "grain": {
-          const seed = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
+          const p = i / 4;
+          const gx = Math.min(
+            grid.width - 1,
+            Math.floor(((p % width) * grid.width) / width),
+          );
+          const gy = Math.min(
+            grid.height - 1,
+            Math.floor((Math.floor(p / width) * grid.height) / height),
+          );
+          const cell = (gy * grid.width + gx) * 4;
+          const seed = Math.sin(cell * 12.9898 + 78.233) * 43758.5453;
           const noise = (seed - Math.floor(seed) - 0.5) * v * 0.65;
           r += noise;
           g += noise;

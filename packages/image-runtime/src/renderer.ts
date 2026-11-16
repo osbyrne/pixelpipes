@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import type { Step } from "@pixel/effects";
+import { previewSize, type Step } from "@pixel/effects";
 import { exportImageBlob } from "./export";
 import { imageHash } from "./hash";
 import { stageKeys } from "./stage-cache";
@@ -222,10 +222,10 @@ export function createRenderer(options: RendererOptions = {}) {
           const bitmap = await createImageBitmap(blob);
           const width = bitmap.width;
           const height = bitmap.height;
-          const scale = Math.min(1, 800 / width, 800 / height);
+          const preview = previewSize(width, height);
           const canvas = document.createElement("canvas");
-          canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-          canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+          canvas.width = preview.width;
+          canvas.height = preview.height;
           const context = canvas.getContext("2d");
           if (!context) throw new Error("Canvas unavailable");
           context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
