@@ -11,10 +11,6 @@ export function ClassicalEditor() {
   const e = useEditor();
   return (
     <section class="classical-editor" aria-label="Classical image editor">
-      <div class="classical-caption">
-        <span>Classical editor</span>
-        <span>Preview one photo · effects are shared across all images</span>
-      </div>
       <div class="classical-panels">
         <Sidebar />
         <div {...stylex.attrs(s.workspace)}>

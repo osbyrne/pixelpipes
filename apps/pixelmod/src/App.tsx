@@ -4,7 +4,6 @@ import { styles as s } from "./styles";
 import { createEditor } from "./editor/create-editor";
 import { EditorContext } from "./editor/context";
 import { Header } from "./components/Header";
-import { StatusBar } from "./components/StatusBar";
 import { Toast } from "./components/Toast";
 import { Dialogs } from "./components/Dialogs";
 
@@ -28,7 +27,6 @@ export function App() {
         <div {...stylex.attrs(s.body)}>
           <main {...stylex.attrs(s.workspace)}>
             <ClassicalEditor />
-            <StatusBar />
           </main>
         </div>
         <Toast />
