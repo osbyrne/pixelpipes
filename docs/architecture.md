@@ -4,7 +4,7 @@
 
 Each frontend is a private Bun workspace under `apps/`, with its own HTML entry, app state, source tree, public assets, Vite build, and Wrangler static-assets configuration. Shared source is bundled into each frontend by Vite; there is no hosted shared library or runtime frontend selector.
 
-The repository root contains workspace orchestration, shared packages, tests, and documentation only. It has no root web entrypoint, Vite app, build output, or deployment target; the root `dev` command delegates to Pixelpipes in `apps/pixelpipes`.
+The repository root contains workspace orchestration, shared packages, tests, and documentation only. It has no root web entrypoint, Vite app, build output, or deployment target; each app is run, built, and deployed from its own directory under `apps/`.
 
 | Workspace | Responsibility | Entry and state |
 | --- | --- | --- |

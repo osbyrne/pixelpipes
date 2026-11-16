@@ -24,8 +24,6 @@ export function createAppViteConfig(options: {
       host: "0.0.0.0",
       port: options.port,
       strictPort: true,
-      // Set by scripts/dev.ts --remote: the page is reached through an HTTPS tunnel.
-      hmr: process.env.PIXEL_REMOTE ? { clientPort: 443 } : undefined,
     },
     preview: { host: "0.0.0.0", port: options.port + 1000, strictPort: true },
   };

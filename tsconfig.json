@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "types": ["vite/client", "bun"] },
-  "include": ["apps", "packages", "tests", "tooling", "scripts"]
+  "include": ["apps", "packages", "tests", "tooling"]
 }

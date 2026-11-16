@@ -10,54 +10,44 @@ This Bun monorepo contains three standalone frontends that share the same pixel 
 
 Each app has its own entry point, state, public assets, production build, and Cloudflare Worker configuration. Processing and image data stay in the browser; there is no account or server-side processing service.
 
-The repository root is workspace tooling and documentation only; it has no Vite app or deployment target. `bun run dev` starts all three apps plus a small local launcher page with a button for each.
+The repository root holds shared packages, workspace tooling, tests, and documentation only. It has no app, dev server, or deployment target of its own: every app is run, built, and deployed from inside its own directory under `apps/`.
 
 ## Quick start
 
 ```sh
-bun install
+bun install          # once, from the repository root
+cd apps/pixelpipes   # or apps/pixelmod, apps/pixeltree
 bun run dev
 ```
 
-Open the launcher at `http://localhost:5172` and pick an app. To run a single app on its own:
+| App        | Directory         | Dev server              |
+| ---------- | ----------------- | ----------------------- |
+| Pixelpipes | `apps/pixelpipes` | <http://localhost:5173> |
+| Pixelmod   | `apps/pixelmod`   | <http://localhost:5174> |
+| Pixeltree  | `apps/pixeltree`  | <http://localhost:5175> |
+
+Inside an app directory, these scripts are available:
 
 ```sh
-bun run dev:pixelpipes  # http://localhost:5173
-bun run dev:pixelmod    # http://localhost:5174
-bun run dev:pixeltree   # http://localhost:5175
+bun run dev             # Vite dev server
+bun run typecheck
+bun run build           # typecheck + production build
+bun run preview         # serve the production build
+bun run deploy:dry-run  # build + Wrangler dry run
+bun run deploy          # build + publish to Cloudflare Workers
 ```
 
-To reach the apps from another machine, install `cloudflared` and run:
+## Workspace checks
+
+From the repository root:
 
 ```sh
-bun run dev --remote             # launcher + all three apps, one Quick Tunnel each
-bun run dev:pixelmod --remote    # or a single app
-```
-
-Each server gets its own public `https://*.trycloudflare.com` URL, printed in the terminal. Open the launcher's URL; its buttons link to the apps' tunnel URLs (reload if one still says "starting"). Hot reload works through the tunnels. Anyone with a URL can open that preview. Ctrl+C stops Vite, the launcher, and every tunnel.
-
-## Commands
-
-```sh
-bun install
 bun run typecheck
 bun run test
-bun run build
 bun run test:browser
 ```
 
-`build` typechecks and builds all three apps. `test:browser` builds the apps first, then runs Playwright against their production previews. Browser tests manage their own preview servers. Install the Playwright browser once with `bunx playwright install chromium` if the environment does not already have it.
-
-Each app also has `dev`, `typecheck`, `build`, `preview`, `deploy:dry-run`, and `deploy` scripts. Root deployment commands address one app at a time:
-
-```sh
-bun run deploy:pixelmod:dry-run
-bun run deploy:pixelpipes:dry-run
-bun run deploy:pixeltree:dry-run
-bun run deploy:pixelmod
-bun run deploy:pixelpipes
-bun run deploy:pixeltree
-```
+`test:browser` builds every app, then runs Playwright against their production previews. Browser tests manage their own preview servers. Install the Playwright browser once with `bunx playwright install chromium` if the environment does not already have it.
 
 The intended `workers.dev` URLs, for the configured account subdomain, are:
 

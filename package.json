@@ -17,20 +17,9 @@
     }
   },
   "scripts": {
-    "dev": "bun scripts/dev.ts",
-    "dev:pixelpipes": "bun scripts/dev.ts --app pixelpipes --port 5173",
-    "dev:pixelmod": "bun scripts/dev.ts --app pixelmod --port 5174",
-    "dev:pixeltree": "bun scripts/dev.ts --app pixeltree --port 5175",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "build": "bun run --filter @pixel/pixelmod build && bun run --filter @pixel/pixelpipes build && bun run --filter @pixel/pixeltree build",
     "test": "bun test --conditions=browser packages/effects/tests packages/image-runtime/tests packages/linear-editor/tests apps/pixeltree/tests",
-    "test:browser": "bun run build && playwright test --config=playwright.config.ts",
-    "deploy:pixelmod:dry-run": "bun run --filter @pixel/pixelmod deploy:dry-run",
-    "deploy:pixelpipes:dry-run": "bun run --filter @pixel/pixelpipes deploy:dry-run",
-    "deploy:pixeltree:dry-run": "bun run --filter @pixel/pixeltree deploy:dry-run",
-    "deploy:pixelmod": "bun run --filter @pixel/pixelmod deploy",
-    "deploy:pixelpipes": "bun run --filter @pixel/pixelpipes deploy",
-    "deploy:pixeltree": "bun run --filter @pixel/pixeltree deploy"
+    "test:browser": "bun run --filter './apps/*' build && playwright test --config=playwright.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.1",
