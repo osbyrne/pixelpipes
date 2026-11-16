@@ -2,6 +2,7 @@ import { createSignal, createMemo } from "solid-js";
 import { Effect } from "effect";
 import {
   definitions,
+  isValidStep,
   type Step,
   type Operation,
 } from "@pixel/effects";
@@ -34,20 +35,7 @@ export function validateSavedProject(value: unknown): SavedProject | null {
   if (
     typeof candidate.name !== "string" ||
     !Array.isArray(candidate.steps) ||
-    !candidate.steps.every(
-      (step) =>
-        !!step &&
-        typeof step.id === "string" &&
-        step.id.length > 0 &&
-        typeof step.type === "string" &&
-        Object.hasOwn(definitions, step.type) &&
-        typeof step.name === "string" &&
-        typeof step.enabled === "boolean" &&
-        typeof step.value === "number" &&
-        Number.isFinite(step.value) &&
-        step.value >= definitions[step.type as Operation].min &&
-        step.value <= definitions[step.type as Operation].max,
-    )
+    !candidate.steps.every(isValidStep)
   )
     return null;
   const ids = candidate.steps.map((step) => step.id);

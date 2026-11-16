@@ -130,6 +130,15 @@ describe("Pixeltree document", () => {
     expect(validateTreeDocument(cyclic)).toBeNull();
   });
 
+  test("rejects effect values outside the effect's range", () => {
+    for (const value of [-101, 101]) {
+      const outOfRange = structuredClone(document);
+      const effect = outOfRange.nodes.find((node) => node.kind === "effect")!;
+      if (effect.kind === "effect") effect.step = { ...effect.step, type: "contrast", value };
+      expect(validateTreeDocument(outOfRange)).toBeNull();
+    }
+  });
+
   test("render signatures depend on ordered processing settings, not UI node IDs", () => {
     const first = resolvePath(document, "contrast")!.steps;
     const sibling = resolvePath(document, "temperature")!.steps;

@@ -1,4 +1,9 @@
-import { definitions, type Operation, type Step } from "@pixel/effects";
+import {
+  definitions,
+  isValidStep,
+  type Operation,
+  type Step,
+} from "@pixel/effects";
 
 export type SourceNode = {
   id: string;
@@ -27,21 +32,6 @@ export const emptyTree = (): TreeDocument => ({
   sources: [],
   nodes: [],
 });
-
-const isStep = (value: unknown): value is Step => {
-  if (!value || typeof value !== "object") return false;
-  const step = value as Partial<Step>;
-  return (
-    typeof step.id === "string" &&
-    step.id.length > 0 &&
-    typeof step.type === "string" &&
-    Object.hasOwn(definitions, step.type) &&
-    typeof step.name === "string" &&
-    typeof step.enabled === "boolean" &&
-    typeof step.value === "number" &&
-    Number.isFinite(step.value)
-  );
-};
 
 export function validateTreeDocument(value: unknown): TreeDocument | null {
   if (!value || typeof value !== "object") return null;
@@ -74,7 +64,7 @@ export function validateTreeDocument(value: unknown): TreeDocument | null {
       return (
         node.kind === "effect" &&
         typeof node.parentId === "string" &&
-        isStep(node.step)
+        isValidStep(node.step)
       );
     })
   )

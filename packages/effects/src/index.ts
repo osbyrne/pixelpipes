@@ -60,6 +60,25 @@ export const definitions: Record<
     unit: "",
   },
 };
+/** Checks untrusted data, such as a saved project, for a well-formed step whose value is in range. */
+export function isValidStep(value: unknown): value is Step {
+  if (!value || typeof value !== "object") return false;
+  const step = value as Partial<Step>;
+  if (
+    typeof step.id !== "string" ||
+    step.id.length === 0 ||
+    typeof step.type !== "string" ||
+    !Object.hasOwn(definitions, step.type) ||
+    typeof step.name !== "string" ||
+    typeof step.enabled !== "boolean" ||
+    typeof step.value !== "number" ||
+    !Number.isFinite(step.value)
+  )
+    return false;
+  const { min, max } = definitions[step.type];
+  return step.value >= min && step.value <= max;
+}
+
 /** Longest side of the downscaled previews the editors render. */
 export const PREVIEW_MAX_SIZE = 800;
 
