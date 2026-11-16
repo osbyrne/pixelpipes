@@ -2,8 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { createRoot, flush } from "solid-js";
 import { createProject } from "@pixel/linear-editor/project";
 
-function withProject(run: (project: ReturnType<typeof createProject>) => void) {
-  const entries = new Map<string, string>();
+function withProject(
+  run: (project: ReturnType<typeof createProject>) => void,
+  saved?: unknown,
+) {
+  const entries = new Map<string, string>(
+    saved ? [["test", JSON.stringify(saved)]] : [],
+  );
   const storage = {
     getItem: (key: string) => entries.get(key) ?? null,
     setItem: (key: string, value: string) => {
@@ -81,4 +86,30 @@ describe("project editing actions", () => {
       flush();
       expect(project.current()?.type).toBe("saturation");
     }));
+
+  test("a reloaded project selects one of its own steps", () =>
+    withProject(
+      (project) => {
+        expect(project.current()?.id).toBe("saved-exposure");
+      },
+      {
+        name: "Saved",
+        steps: [
+          {
+            id: "saved-exposure",
+            type: "exposure",
+            name: "Exposure",
+            enabled: true,
+            value: 1,
+          },
+          {
+            id: "saved-grain",
+            type: "grain",
+            name: "Film grain",
+            enabled: true,
+            value: 20,
+          },
+        ],
+      },
+    ));
 });

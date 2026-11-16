@@ -69,7 +69,9 @@ export function createProject(options: ProjectOptions) {
     }
   })();
   const [steps, setSteps] = createSignal<Step[]>(stored?.steps || initialSteps);
-  const [selected, setSelected] = createSignal("step-2");
+  const [selected, setSelected] = createSignal(
+    stored ? stored.steps[0]?.id || "source" : "step-2",
+  );
   const [project, setProject] = createSignal(stored?.name || "Dune study");
   const [undoStack, setUndoStack] = createSignal<Step[][]>([]);
   const [redoStack, setRedoStack] = createSignal<Step[][]>([]);
