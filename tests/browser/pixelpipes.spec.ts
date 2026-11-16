@@ -98,6 +98,13 @@ test("Pixelpipes table editing, column lifecycle, geometry, and exports", async 
   await expect(exposure).toHaveValue("1");
   await page.getByRole("button", { name: "Redo (⌘⇧Z)" }).click();
   await expect(exposure).toHaveValue("1.05");
+  // Shortcuts are ignored while a form control has focus.
+  await exposure.blur();
+  await page.keyboard.press("Control+z");
+  await expect(exposure).toHaveValue("1");
+  // With Shift held, browsers report the key as "Z".
+  await page.keyboard.press("Control+Shift+Z");
+  await expect(exposure).toHaveValue("1.05");
 
   await addFiles(page, ["one.jpg", "two.jpg", "three.jpg"]);
   await expectMatrix(page, 4, 4);

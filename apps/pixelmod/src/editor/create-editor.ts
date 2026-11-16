@@ -46,7 +46,7 @@ export function createEditor() {
     const keyboard = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).matches("input,textarea,select")) return;
       if (e.key === "Escape") setModal(null);
-      if ((e.ctrlKey || e.metaKey) && e.key === "z") {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         e.shiftKey ? projectState.redo() : projectState.undo();
       }
