@@ -24,7 +24,6 @@ export type ProjectOptions = {
   notify: (message: string) => void;
   storageKey: string;
   storage?: ProjectStorage;
-  legacyStorageKey?: string;
 };
 
 type SavedProject = { name: string; steps: Step[] };
@@ -60,31 +59,15 @@ export function createProject(options: ProjectOptions) {
   const storage =
     options.storage ??
     (typeof localStorage !== "undefined" ? localStorage : undefined);
-  const readSaved = (key: string) => {
+  const stored = (() => {
     try {
-      return validateSavedProject(JSON.parse(storage?.getItem(key) || "null"));
-    } catch {
-      return null;
-    }
-  };
-  const currentValue = (() => {
-    try {
-      return storage?.getItem(options.storageKey) ?? null;
+      return validateSavedProject(
+        JSON.parse(storage?.getItem(options.storageKey) || "null"),
+      );
     } catch {
       return null;
     }
   })();
-  let stored = currentValue === null ? null : readSaved(options.storageKey);
-  if (currentValue === null && options.legacyStorageKey) {
-    stored = readSaved(options.legacyStorageKey);
-    if (stored && storage) {
-      try {
-        storage.setItem(options.storageKey, JSON.stringify(stored));
-      } catch {
-        options.notify("Could not migrate this browser's saved project.");
-      }
-    }
-  }
   const [steps, setSteps] = createSignal<Step[]>(stored?.steps || initialSteps);
   const [selected, setSelected] = createSignal("step-2");
   const [project, setProject] = createSignal(stored?.name || "Dune study");

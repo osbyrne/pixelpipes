@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pixel apps</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-content: center;
+        gap: 12px;
+        padding: 16px;
+        box-sizing: border-box;
+      }
+      a {
+        display: block;
+        padding: 14px 32px;
+        border: 1px solid currentColor;
+        border-radius: 8px;
+        color: inherit;
+        text-align: center;
+        text-decoration: none;
+        font-size: 1.1rem;
+      }
+      a[aria-disabled] {
+        opacity: 0.5;
+      }
+      a[href]:hover {
+        background: color-mix(in srgb, currentColor 10%, transparent);
+      }
+    </style>
+  </head>
+  <body>
+    <!--APPS-->
+    <script>
+      for (const link of document.querySelectorAll("a[data-port]")) {
+        link.href = `${location.protocol}//${location.hostname}:${link.dataset.port}/`;
+      }
+    </script>
+  </body>
+</html>

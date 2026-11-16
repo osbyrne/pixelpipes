@@ -10,7 +10,7 @@ This Bun monorepo contains three standalone frontends that share the same pixel 
 
 Each app has its own entry point, state, public assets, production build, and Cloudflare Worker configuration. Processing and image data stay in the browser; there is no account or server-side processing service.
 
-The repository root is workspace tooling and documentation only; it has no web entrypoint, Vite app, or deployment target. `bun run dev` is a convenience alias for the Pixelpipes app under `apps/pixelpipes`.
+The repository root is workspace tooling and documentation only; it has no Vite app or deployment target. `bun run dev` starts all three apps plus a small local launcher page with a button for each.
 
 ## Quick start
 
@@ -19,22 +19,22 @@ bun install
 bun run dev
 ```
 
-Pixelpipes starts at `http://localhost:5173`. Run the other apps separately:
+Open the launcher at `http://localhost:5172` and pick an app. To run a single app on its own:
 
 ```sh
 bun run dev:pixelpipes  # http://localhost:5173
 bun run dev:pixelmod    # http://localhost:5174
 bun run dev:pixeltree   # http://localhost:5175
-bun run dev:all         # all three, with coordinated signal handling
 ```
 
-To expose Pixelpipes through a Cloudflare Quick Tunnel, install `cloudflared` and run:
+To reach the apps from another machine, install `cloudflared` and run:
 
 ```sh
-bun run dev:pixelpipes --remote
+bun run dev --remote             # launcher + all three apps, one Quick Tunnel each
+bun run dev:pixelmod --remote    # or a single app
 ```
 
-Tunnel mode binds to the requested app port with strict port checking. Ctrl+C stops Vite and the tunnel process.
+Each server gets its own public `https://*.trycloudflare.com` URL, printed in the terminal. Open the launcher's URL; its buttons link to the apps' tunnel URLs (reload if one still says "starting"). Hot reload works through the tunnels. Anyone with a URL can open that preview. Ctrl+C stops Vite, the launcher, and every tunnel.
 
 ## Commands
 
@@ -69,7 +69,7 @@ Deployment requires Cloudflare credentials. Dry runs do not publish. Production 
 
 ## Persistence
 
-Pixelmod and Pixelpipes save project names and ordered effect settings in browser `localStorage`. Pixelpipes migrates a valid legacy `pixelpipes-project` recipe only when `pixelpipes-project-v1` is absent, and leaves the legacy value intact. Pixeltree saves its tree document, source filenames, and effect settings under `pixeltree-project-v1`.
+Pixelmod and Pixelpipes save project names and ordered effect settings in browser `localStorage`. Pixeltree saves its tree document, source filenames, and effect settings under `pixeltree-project-v1`.
 
 Imported image files, decoded pixels, preview URLs, render results, worker caches, and undo history exist only in the current browser session. Reloading requires reimporting images. Pixeltree retains source nodes after reload and offers an explicit **Relink image** action; it never treats a matching filename as proof that a file is the same image. The apps do not share project storage or cross-app import/export.
 

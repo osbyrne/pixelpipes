@@ -55,7 +55,7 @@ Previews are capped at 800 pixels on the longest side. Original blobs and dimens
 
 Pixelmod and Pixelpipes use `@pixel/linear-editor` for step operations, undo/redo, save validation, and backend descriptions. Their app controllers and presentation state remain local. Pixelmod owns canvas pan/zoom and selected-image presentation; Pixelpipes owns the batch table. They mount their respective editors directly and contain no view switch.
 
-Pixelmod stores recipes under `pixelmod-project-v1`. Pixelpipes stores recipes under `pixelpipes-project-v1` and migrates a valid legacy `pixelpipes-project` value only if the new key is absent. The old value is retained. Invalid or incompatible data falls back to the default recipe. `localStorage` contains only project names and effect settings, not image files or render state.
+Pixelmod stores recipes under `pixelmod-project-v1`. Pixelpipes stores recipes under `pixelpipes-project-v1`. Invalid or incompatible data falls back to the default recipe. `localStorage` contains only project names and effect settings, not image files or render state.
 
 ## Pixeltree document and commands
 

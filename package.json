@@ -17,11 +17,10 @@
     }
   },
   "scripts": {
-    "dev": "bun run dev:pixelpipes",
+    "dev": "bun scripts/dev.ts",
     "dev:pixelpipes": "bun scripts/dev.ts --app pixelpipes --port 5173",
     "dev:pixelmod": "bun scripts/dev.ts --app pixelmod --port 5174",
     "dev:pixeltree": "bun scripts/dev.ts --app pixeltree --port 5175",
-    "dev:all": "bun scripts/dev.ts --all",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build": "bun run --filter @pixel/pixelmod build && bun run --filter @pixel/pixelpipes build && bun run --filter @pixel/pixeltree build",
     "test": "bun test --conditions=browser packages/effects/tests packages/image-runtime/tests packages/linear-editor/tests apps/pixeltree/tests",

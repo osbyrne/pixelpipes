@@ -19,7 +19,6 @@ export function createEditor() {
   };
   const backend = createBackend(notify, () => {}, {
     storageKey: "pixelpipes-project-v1",
-    legacyStorageKey: "pixelpipes-project",
     demoImage: { url: "/dunes.jpg", filename: "desert-dunes.jpg" },
   });
   const projectState = backend;

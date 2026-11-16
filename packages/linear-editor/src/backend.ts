@@ -102,7 +102,6 @@ export function createBackend(
   options: {
     storageKey: string;
     storage?: ProjectStorage;
-    legacyStorageKey?: string;
     demoImage?: { url: string; filename: string };
   },
 ) {
