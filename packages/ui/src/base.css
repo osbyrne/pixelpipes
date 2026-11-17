@@ -1,10 +1,43 @@
+/*
+ * Shared greyscale tokens for Pixelpipes, Pixelmod and Pixeltree.
+ * Colour belongs to the photographs; the chrome stays neutral so it never
+ * competes with the image being edited.
+ */
 :root {
   color-scheme: dark;
-  --pixel-accent: #c8e991;
-  --pixel-accent-strong: #d2ef96;
-  --pixel-dialog-backdrop: #0009;
-  --pixel-dialog-surface: #242722;
-  --pixel-dialog-border: #464c40;
+
+  --px-font: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --px-font-mono: "Geist Mono", ui-monospace, "SF Mono", monospace;
+
+  /* Surfaces, darkest to lightest */
+  --px-bg-sunken: #000;
+  --px-bg: #0a0a0a;
+  --px-gray-100: #111111;
+  --px-gray-200: #161616;
+  --px-gray-300: #1c1c1c;
+  --px-gray-400: #232323;
+
+  /* Text and icons, quietest to loudest */
+  --px-gray-600: #5c5c5c;
+  --px-gray-800: #7c7c7c;
+  --px-gray-900: #a1a1a1;
+  --px-gray-1000: #ededed;
+  --px-on-contrast: #0a0a0a;
+
+  /* Hairlines and washes */
+  --px-border-subtle: rgb(255 255 255 / 0.07);
+  --px-border: rgb(255 255 255 / 0.1);
+  --px-border-strong: rgb(255 255 255 / 0.18);
+  --px-fill-hover: rgb(255 255 255 / 0.05);
+  --px-fill-active: rgb(255 255 255 / 0.08);
+  --px-focus: #ededed;
+
+  /* Kept for existing consumers */
+  --pixel-accent: var(--px-gray-1000);
+  --pixel-accent-strong: #fff;
+  --pixel-dialog-backdrop: rgb(0 0 0 / 0.72);
+  --pixel-dialog-surface: var(--px-bg);
+  --pixel-dialog-border: var(--px-border);
 }
 
 @layer reset, base;
@@ -14,8 +47,11 @@
   }
   body {
     margin: 0;
-    font-family: "DM Sans", sans-serif;
+    background: var(--px-bg);
+    color: var(--px-gray-1000);
+    font-family: var(--px-font);
     font-size: 12px;
+    font-feature-settings: "ss01", "cv11";
     -webkit-font-smoothing: antialiased;
   }
   button,
@@ -30,13 +66,17 @@
   }
   button {
     color: inherit;
+    cursor: pointer;
+    user-select: none;
+    transition:
+      background 0.12s,
+      color 0.12s,
+      border-color 0.12s,
+      box-shadow 0.12s;
   }
   button:disabled {
     opacity: 0.35;
     cursor: default;
-  }
-  button {
-    cursor: pointer;
   }
   a {
     color: inherit;
@@ -46,37 +86,43 @@
   a:focus-visible,
   input:focus-visible,
   select:focus-visible {
-    outline: 2px solid #d2ef96;
-    outline-offset: 3px;
-  }
-  button {
-    transition:
-      background 0.15s,
-      color 0.15s,
-      border-color 0.15s;
+    outline: none;
+    box-shadow:
+      0 0 0 1px var(--px-bg),
+      0 0 0 3px var(--px-focus);
   }
   svg {
     flex-shrink: 0;
   }
-  button {
-    user-select: none;
-  }
-  input[type="range"] {
+  input[type="range"],
+  input[type="checkbox"] {
     cursor: pointer;
+    accent-color: var(--px-gray-1000);
   }
   ::selection {
-    background: #d2ef96;
-    color: #20261b;
+    background: rgb(255 255 255 / 0.9);
+    color: #000;
   }
   ::-webkit-scrollbar {
-    height: 5px;
-    width: 5px;
+    height: 6px;
+    width: 6px;
   }
   ::-webkit-scrollbar-thumb {
-    background: #4b5144;
+    background: rgb(255 255 255 / 0.12);
     border-radius: 9px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgb(255 255 255 / 0.2);
   }
   ::-webkit-scrollbar-track {
     background: transparent;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
   }
 }

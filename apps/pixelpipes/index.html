@@ -11,11 +11,15 @@
       @layer reset, base, priority1, priority2, priority3, priority4, priority5, priority6, priority7, priority8, priority9;
     </style>
     <title>Pixelpipes — A different kind of image editor</title>
+    <style>
+      /* Declared first so StyleX layers outrank the shared reset */
+      @layer reset, base;
+    </style>
     <link rel="icon" href="/icon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;450;500;550;600;650;700&family=Space+Grotesk:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=Geist+Mono:wght@400..600&display=swap"
       rel="stylesheet"
     />
   </head>

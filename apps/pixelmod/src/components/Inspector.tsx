@@ -187,7 +187,7 @@ export function Inspector() {
                 {(path, i) => (
                   <path
                     d={path}
-                    fill={["#cf735d", "#c9cd82", "#8ab9cd"][i()]}
+                    fill={["#ededed", "#a1a1a1", "#5c5c5c"][i()]}
                     opacity=".5"
                   />
                 )}

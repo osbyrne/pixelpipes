@@ -1,0 +1,8 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "pixelpipes", "runtimeExecutable": "bun", "runtimeArgs": ["run", "--cwd", "apps/pixelpipes", "dev"], "port": 5173 },
+    { "name": "pixelmod", "runtimeExecutable": "bun", "runtimeArgs": ["run", "--cwd", "apps/pixelmod", "dev"], "port": 5174 },
+    { "name": "pixeltree", "runtimeExecutable": "bun", "runtimeArgs": ["run", "--cwd", "apps/pixeltree", "dev"], "port": 5175 }
+  ]
+}

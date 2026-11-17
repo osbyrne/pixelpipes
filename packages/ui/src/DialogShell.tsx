@@ -23,7 +23,7 @@ const styles = stylex.create({
     borderRadius: 14,
     padding: 26,
     backgroundColor: "var(--pixel-dialog-surface)",
-    boxShadow: "0 24px 100px #0008",
+    boxShadow: "0 24px 100px rgb(0 0 0 / 0.53)",
   },
 });
 
