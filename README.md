@@ -1,4 +1,4 @@
-<img src="apps/pixelpipes/public/icon.svg" width="48" height="48" alt="">
+<img src="apps/pixelpipes/public/icon.png" width="48" height="48" alt="">
 
 # Pixel image editors
 
