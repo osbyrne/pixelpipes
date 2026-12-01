@@ -1,68 +1,40 @@
-<img src="apps/pixelpipes/public/icon.png" width="48" height="48" alt="">
+<img src="public/icon.png" width="48" height="48" alt="">
 
-# Pixel image editors
+# Pixelpipes
 
-This Bun monorepo contains three standalone frontends that share the same pixel effects and browser renderer:
+A browser-native batch and branching image editor. One shared effect tree runs across every imported image, viewable in a single window as either:
 
-- **Pixelpipes** — a batch editor with effects as rows, images as columns, and cumulative previews in table cells.
-- **Pixelmod** — a selected-image editor with image tabs, a canvas, an effects list, and an inspector.
-- **Pixeltree** — a branching editor that displays source images, effect paths, and sibling variations together.
+- **Tree** (`⌘1`) — a pannable, zoomable spatial canvas showing a live copy of the shared effect tree for every imported image. Hover any pipe between images to insert an effect in between (`+`), or hover any card's right edge (`+`) to extend or branch a new variation.
+- **Pipes** (`⌘2`) — a batch matrix with effects as rows, images as columns, cumulative previews in table cells, hover `+` pipe insertion between rows, and a branch switcher whenever the tree has multiple branches.
 
-Each app has its own entry point, state, public assets, production build, and Cloudflare Worker configuration. Processing and image data stay in the browser; there is no account or server-side processing service.
-
-The repository root holds shared packages, workspace tooling, tests, and documentation only. It has no app, dev server, or deployment target of its own: every app is run, built, and deployed from inside its own directory under `apps/`.
+Switching between **Pipes** and **Tree** keeps imported images, undo history, and the worker's 64 MiB LRU stage cache warm with zero redundant pixel recomputation. All image data and processing stay local in the browser.
 
 ## Quick start
 
 ```sh
-bun install          # once, from the repository root
-cd apps/pixelpipes   # or apps/pixelmod, apps/pixeltree
+bun install
 bun run dev
 ```
 
-| App        | Directory         | Dev server              |
-| ---------- | ----------------- | ----------------------- |
-| Pixelpipes | `apps/pixelpipes` | <http://localhost:5173> |
-| Pixelmod   | `apps/pixelmod`   | <http://localhost:5174> |
-| Pixeltree  | `apps/pixeltree`  | <http://localhost:5175> |
+The dev server runs at <http://localhost:5173>.
 
-Inside an app directory, these scripts are available:
+## Scripts
 
 ```sh
-bun run dev             # Vite dev server
-bun run typecheck
-bun run build           # typecheck + production build
-bun run preview         # serve the production build
+bun run dev             # Vite dev server (port 5173)
+bun run typecheck       # TypeScript type check
+bun run build           # typecheck + production Vite build
+bun run preview         # serve production build (port 4173)
+bun run test            # unit tests (effects, runtime, recipe tree)
+bun run test:browser    # build + Playwright end-to-end tests
 bun run deploy:dry-run  # build + Wrangler dry run
 bun run deploy          # build + publish to Cloudflare Workers
 ```
 
-## Workspace checks
-
-From the repository root:
-
-```sh
-bun run typecheck
-bun run test
-bun run test:browser
-```
-
-`test:browser` builds every app, then runs Playwright against their production previews. Browser tests manage their own preview servers. Install the Playwright browser once with `bunx playwright install chromium` if the environment does not already have it.
-
-The intended `workers.dev` URLs, for the configured account subdomain, are:
-
-- Pixelmod: <https://pixelmod.osbyrne.workers.dev>
-- Pixelpipes: <https://pixelpipes.osbyrne.workers.dev>
-- Pixeltree: <https://pixeltree.osbyrne.workers.dev>
-
-Deployment requires Cloudflare credentials. Dry runs do not publish. Production deployment is a separate action.
+Install Playwright's Chromium browser once with `bunx playwright install chromium` if not already present.
 
 ## Persistence
 
-Pixelmod and Pixelpipes save project names and ordered effect settings in browser `localStorage`. Pixeltree saves its tree document, source filenames, and effect settings under `pixeltree-project-v1`.
+Pixelpipes saves your project name and effect tree in browser `localStorage` under `pixelpipes-project-v2` (and automatically migrates legacy `pixelpipes-project-v1` linear recipes). Imported image files, decoded pixels, preview Blob URLs, worker caches, and undo history stay in local memory for the current session.
 
-Imported image files, decoded pixels, preview URLs, render results, worker caches, and undo history exist only in the current browser session. Reloading requires reimporting images. Pixeltree retains source nodes after reload and offers an explicit **Relink image** action; it never treats a matching filename as proof that a file is the same image. The apps do not share project storage or cross-app import/export.
-
-The bundled dune photograph is from [Unsplash](https://images.unsplash.com/photo-1473580044384-7ba9967e16a0). Pixelmod and Pixelpipes load their local copies as explicit app configuration; Pixeltree starts empty.
-
-See [docs/architecture.md](docs/architecture.md) for package boundaries, cache ownership, version choices, and tree behavior.
+See [docs/architecture.md](docs/architecture.md) for source layout, the unified `RecipeDocument` data model, and renderer caching.

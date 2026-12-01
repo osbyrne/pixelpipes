@@ -1,74 +1,63 @@
 # Architecture
 
-## Apps and shared packages
+## Application layout
 
-Each frontend is a private Bun workspace under `apps/`, with its own HTML entry, app state, source tree, public assets, Vite build, and Wrangler static-assets configuration. Shared source is bundled into each frontend by Vite; there is no hosted shared library or runtime frontend selector.
+Pixelpipes is a single TypeScript + Solid + Vite application at the repository root, organized into clear internal modules under `src/`:
 
-The repository root contains workspace orchestration, shared packages, tests, and documentation only. It has no root web entrypoint, Vite app, build output, or deployment target; each app is run, built, and deployed from its own directory under `apps/`.
-
-| Workspace | Responsibility | Entry and state |
-| --- | --- | --- |
-| `@pixel/pixelmod` | Selected-image editor with tabs, canvas, effects list, and inspector | `apps/pixelmod/src/main.tsx`, app-local controller and presentation state |
-| `@pixel/pixelpipes` | Batch editing table with cumulative image previews | `apps/pixelpipes/src/main.tsx`, app-local controller and table state |
-| `@pixel/pixeltree` | Forest of source roots and one-parent effect branches | `apps/pixeltree/src/main.tsx`, app-local tree document and source mapping |
-| `@pixel/effects` | Operation identifiers, numeric settings, pure processing, histogram bins | `packages/effects/src/index.ts` |
-| `@pixel/image-runtime` | Pixel hashing, bounded cache, worker, asset import, renderer session, full-resolution export | `packages/image-runtime/src/index.ts` |
-| `@pixel/linear-editor` | Shared linear project commands, persistence, image adapter, backend description | `packages/linear-editor/src/` |
-| `@pixel/ui` | Icon controls, shared dialog/slider/toast presentation, effect metadata, histogram SVG formatting, and common reset/theme tokens | `packages/ui/src/` |
-
-Dependency direction is enforced through each workspace manifest: effects has no browser or UI dependency; image-runtime depends on effects and Effect; linear-editor depends on effects and image-runtime and uses Solid as a peer; ui depends on effect metadata and StyleX and uses Solid as a peer; Pixelmod and Pixelpipes depend on all four shared packages; Pixeltree depends on effects, image-runtime, and ui. Workspaces use explicit package exports and `workspace:*` dependencies. Apps do not import sibling app source.
-
-`@pixel/ui` components receive values and callbacks rather than accessing an app store. `DialogShell`, `EffectSlider`, `Toast`, `Icon`, and `IconButton` are shared. `base.css` supplies common reset rules and CSS theme properties; each frontend keeps its layout and workflow styles in its own `app.css`.
-
-`tooling/vite.ts` creates fresh Solid and StyleX plugin instances for each app. The Solid plugin includes TSX from imported workspace source. Vite deduplicates `solid-js` and `@solidjs/web`; shared UI declares matching peer and development dependencies. App roots, assets, and ports come from the app configuration.
-
-## Version policy
-
-The root Bun catalog and `bun.lock` pin the shared build/runtime versions:
-
-| Dependency | Resolved version |
+| Directory | Responsibility |
 | --- | --- |
-| Bun used during implementation | 1.4.4 |
-| `solid-js` | 2.0.0-rc.20 |
-| `@solidjs/web` | 2.0.0-rc.20 |
-| `@solidjs/vite-plugin` | 3.0.0-next.56 |
-| `@stylexjs/stylex` | 0.19.1 |
-| `@stylexjs/unplugin` | 0.19.1 |
-| `effect` | 4.1.2 |
-| `vite` | 8.3.5 |
-| `typescript` | 7.0.2 |
-| `wrangler` | 4.157.0 |
+| `src/effects/` | Six deterministic pixel operations (`exposure`, `contrast`, `temperature`, `saturation`, `grain`, `vignette`), validation, and histogram bins — zero browser or UI dependencies |
+| `src/runtime/` | SHA-256 pixel hashing, 64 MiB LRU `StageCache`, Web Worker protocol, ref-counted Blob URLs, `createRenderer`, and full-resolution export |
+| `src/model/` | Pure `RecipeDocument` data structure, validation, v1 migration, tree mutations, and deterministic multi-image forest layout (`layoutForest`) |
+| `src/editor/` | Single reactive editor store (`createEditor`) owning document state, 50-step undo/redo history, loaded images, and one renderer session |
+| `src/ui/` | Shared greyscale design tokens (`base.css`), `Icon`, `IconButton`, `EffectSlider`, `DialogShell`, `Toast`, and effect metadata |
+| `src/components/` | Single-window UI shell (`Header`, `Dialogs`), **Pipes** batch matrix (`PipelineGrid`, `pipeline/*`), and **Tree** forest view (`TreeWorkspace`, `tree/*`) |
 
-Vite 8, TypeScript 7, Solid 2 RC.20, the matching Solid Vite plugin, StyleX 0.19.1, and Effect 4.1.2 were installed together and verified with production app builds. TanStack, a task runner, a publishing toolchain, SSR, and app-to-app project transfer are not part of this implementation.
+## Unified data model (`RecipeDocument`)
 
-## Effects and browser processing
+`src/model/recipe-tree.ts` defines a single pure, version-2 tree document:
 
-`@pixel/effects` is the canonical implementation of six deterministic operations: exposure, contrast, temperature, saturation, grain, and vignette. It clones source pixels, applies effects in order, clamps to 8-bit RGBA between operations, preserves alpha, and computes histogram bins. SVG path presentation stays in `@pixel/ui`.
+```ts
+type RecipeNode = {
+  id: string;
+  parentId: string; // "root" or another RecipeNode.id
+  step: Step;
+};
 
-`createRenderer` owns a session's ordered imports, decoded preview pixels, original blobs, object URLs, one lazy preview worker, and target results. It accepts `RenderRequest` objects containing `requestId`, `revision`, and independent `RenderTarget` paths. Superseded or released target responses are ignored. Full-resolution export runs in a temporary worker, which is terminated when the export succeeds or fails.
+type RecipeDocument = {
+  version: 2;
+  name: string;
+  nodes: RecipeNode[];
+};
+```
 
-The preview worker keeps a serialized queue and a 64 MiB LRU pixel cache. Cache keys include the processing version (`pixel-v1`), a SHA-256 fingerprint of preview RGBA pixels and dimensions, and ordered processing parameters. They exclude target IDs, labels, selected nodes, and step IDs, so identical prefixes across images and branches share work. Stage Blob URLs are reference-counted across live targets. Releasing a target or asset and disposing a session releases its URLs; results from removed targets cannot return after an asynchronous worker response.
+Every imported image in the session runs a copy of this same `RecipeDocument`:
 
-Previews are capped at 800 pixels on the longest side. Original blobs and dimensions remain session-only; export decodes the original asset and processes its full dimensions. Effect v4 represents import, persistence, and export failures at the asynchronous service boundaries; the pixel operations themselves remain synchronous and pure.
+- **Linear recipe** (1 leaf): every image runs the exact same ordered chain of steps.
+- **Branched recipe** (2+ leaves): every image runs the exact same tree of variations. Editing a shared ancestor updates every branch across every image; editing a leaf updates only that leaf across every image.
+- **Validation & migration**: `validateRecipeDocument` checks IDs, parent references, reserved `"root"` ID, effect value bounds, and acyclicity. `migrateLegacyLinearProject` transparently upgrades v1 `pixelpipes-project-v1` linear recipes into v2 trees.
+- **Mutations**:
+  - `addChildEffect`: appends a child effect under `"root"` or any effect node (spawning a sibling branch if children already exist).
+  - `insertEffectBetween`: inserts a new effect along an existing `parentId -> childId` edge without disturbing siblings.
+  - `duplicateVariation`: inserts a sibling with copied settings and no children.
+  - `updateEffect`: patches `value` or `enabled`.
+  - `moveNode`: swaps an adjacent parent/child pair along unambiguous linear edges.
+  - `removeStepSplice` (Pipes): removes one step and re-parents its direct children so downstream steps stay intact.
+  - `deleteBranch` (Tree): prunes a node and its entire descendant subtree.
 
-## Linear apps and persistence
+## Single-window views and projection
 
-Pixelmod and Pixelpipes use `@pixel/linear-editor` for step operations, undo/redo, save validation, and backend descriptions. Their app controllers and presentation state remain local. Pixelmod owns canvas pan/zoom and selected-image presentation; Pixelpipes owns the batch table. They mount their respective editors directly and contain no view switch.
+`src/editor/create-editor.ts` owns one `RecipeDocument`, one `createRenderer()` session, one list of loaded images, and one undo/redo history stack (up to 50 snapshots, with slider gestures coalesced into a single checkpoint).
 
-Pixelmod stores recipes under `pixelmod-project-v1`. Pixelpipes stores recipes under `pixelpipes-project-v1`. Invalid or incompatible data falls back to the default recipe. `localStorage` contains only project names and effect settings, not image files or render state.
+- **Tree canvas view** (`TreeWorkspace`, `TreeInspector`, `EffectPickerPopover`): uses `layoutForest` (`src/model/tree-layout.ts`) inside a pannable, zoomable spatial viewport (`translate + scale` with cursor-centered zoom and floating zoom/fit controls). Hovering any connector pipe reveals a `+` handle to insert an effect in between two images; hovering any card's right edge reveals a `+` handle to extend or spawn a new branch.
+- **Pipes view** (`PipelineGrid`, `PipelineTable`): projects the active root-to-leaf path as rows and loaded images as columns, with hover `+` handles between rows to insert effects in between, a branch button per step, and a branch switcher bar whenever the tree has multiple leaves.
 
-## Pixeltree document and commands
+Switching views swaps only the workspace component; imported assets, undo history, and rendered stage URLs remain untouched in memory.
 
-Pixeltree persists a version 1 forest with one source root per imported image and effect nodes with exactly one parent. `sourceId` values belong to the document. A separate session-only map connects them to live renderer asset IDs. Restored roots whose files are not present remain visible and offer **Relink image**; relinking is explicit and recalculates affected previews.
+## Effects, rendering, and caching
 
-The pure model in `apps/pixeltree/src/tree/model.ts` validates IDs, roots, parent references, source references, and cycles. `resolvePath` produces the ordered source-to-node effect recipe. Adding an effect creates a child; repeating on a parent makes a sibling. Duplicating copies settings as a sibling with a new ID and no children. Updating an effect recomputes its descendants. Deleting an effect removes its descendants and selects its parent. Source removal is separate.
+`src/effects/index.ts` clones source pixels, applies effects in order, clamps to 8-bit RGBA between operations, and preserves alpha.
 
-Undo and redo keep up to 50 document snapshots. Slider gestures share one checkpoint. Selection and layout are presentation state. Import, source removal, and relinking clear history so undo cannot restore a released asset handle. The layered layout uses subtree leaf counts to allocate vertical space, with depth laid out horizontally and SVG connectors behind keyboard-accessible HTML cards. There is no arbitrary graph rewiring, merge node, zoom system, or minimap.
+The editor submits one `RenderTarget` per `(imageId, leafNodeId)` pair to `createRenderer`. Because each target returns every cumulative stage along its root-to-leaf path and `StageCache` keys stages by `(processingVersion, width, height, sourceHash, stepPrefix)`, shared ancestor prefixes are computed once per image and reused across branches and across view switches. New targets are submitted before stale targets are released so shared stage Blob URLs remain reference-counted without flicker.
 
-## Verification and deployment
-
-`bun run typecheck`, `bun run test`, and `bun run build` operate on the workspaces. `bun run test:browser` builds all three apps and runs Playwright against their production preview servers, exercising each built worker asset. The app-local `deploy:dry-run` scripts build and run Wrangler's dry run against the app's `wrangler.jsonc`; they do not publish. Root deploy commands target one app at a time.
-
-Final implementation checks passed: frozen-lockfile installation; root typecheck; 31 unit tests; production builds for all three apps; six production browser tests covering editor flows, branch behavior, pixel output, alpha, export dimensions, and relinking; and dry runs for all three Worker configurations.
-
-Sources, preview pixels, Blob URLs, undo history, and render status are session-only. Cross-app recipe transfer is follow-up work; recipes in one app are not represented as compatible with another app's storage namespace.
+Previews are capped at 800 pixels on the longest side. Full-resolution exports decode the original asset in a temporary worker and terminate it on completion.

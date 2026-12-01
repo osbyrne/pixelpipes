@@ -7,6 +7,20 @@ export function transparentPngFixture() {
   return PNG.sync.write(png);
 }
 
+export function samplePngFixture(width = 64, height = 48) {
+  const png = new PNG({ width, height });
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      png.data[i] = Math.round((x / Math.max(1, width - 1)) * 200 + 30);
+      png.data[i + 1] = Math.round((y / Math.max(1, height - 1)) * 180 + 40);
+      png.data[i + 2] = 140;
+      png.data[i + 3] = 255;
+    }
+  }
+  return PNG.sync.write(png);
+}
+
 export async function downloadPng(page: Page, trigger: () => Promise<void>) {
   const downloadPromise = page.waitForEvent("download");
   await trigger();

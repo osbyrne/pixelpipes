@@ -1,35 +1,36 @@
 {
-  "name": "pixel-monorepo",
+  "name": "pixelpipes",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "workspaces": {
-    "packages": ["apps/*", "packages/*"],
-    "catalog": {
-      "solid-js": "2.0.0-rc.20",
-      "@solidjs/web": "2.0.0-rc.20",
-      "@solidjs/vite-plugin": "3.0.0-next.56",
-      "@stylexjs/stylex": "0.19.1",
-      "@stylexjs/unplugin": "0.19.1",
-      "effect": "4.1.2",
-      "vite": "8.3.5",
-      "typescript": "7.0.2"
-    }
-  },
   "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173 --strictPort",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "bun test --conditions=browser packages/effects/tests packages/image-runtime/tests packages/linear-editor/tests apps/pixeltree/tests",
-    "test:browser": "bun run --filter './apps/*' build && playwright test --config=playwright.config.ts"
+    "build": "bun run typecheck && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4173 --strictPort",
+    "test": "bun test --conditions=browser tests/effects tests/runtime tests/model",
+    "test:browser": "bun run build && playwright test --config=playwright.config.ts",
+    "deploy:dry-run": "bun run build && wrangler deploy --config wrangler.jsonc --dry-run",
+    "deploy": "bun run build && wrangler deploy --config wrangler.jsonc"
+  },
+  "dependencies": {
+    "@solidjs/web": "2.0.3",
+    "@stylexjs/stylex": "0.19.1",
+    "@ui-sdk/core": "^0.1.0-beta.23",
+    "@ui-sdk/solid": "^0.1.0-beta.23",
+    "effect": "4.1.2",
+    "solid-js": "2.0.3"
   },
   "devDependencies": {
-    "@playwright/test": "^1.64.1",
-    "@solidjs/vite-plugin": "catalog:",
-    "@stylexjs/unplugin": "catalog:",
+    "@playwright/test": "1.64.1",
+    "@solidjs/vite-plugin": "3.0.0-next.56",
+    "@stylexjs/unplugin": "0.19.1",
     "@types/bun": "latest",
     "@types/pngjs": "6.0.5",
     "pngjs": "7.0.0",
     "prettier": "^3.9.10",
-    "typescript": "catalog:",
-    "vite": "catalog:"
+    "typescript": "7.0.2",
+    "vite": "8.3.5",
+    "wrangler": "4.157.0"
   }
 }
