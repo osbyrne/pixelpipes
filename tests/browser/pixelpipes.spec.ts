@@ -317,3 +317,37 @@ test("Accepts dropped images across the workspace and preserves transparent pixe
   expect([exported.data[3], exported.data[7]]).toEqual([0, 127]);
   expect(pageErrors).toEqual([]);
 });
+
+test("Liquid Glass surfaces refract in Chromium and respond to Liquid UI settings", async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.goto("/");
+
+  // Liquid UI is enabled by default and hydrates SVG displacement refraction.
+  await expect(page.locator("html")).toHaveAttribute("data-liquid", "on");
+  await expect(page.locator('[data-glass="refract"]').first()).toBeVisible();
+  await expect(page.locator("svg filter feDisplacementMap").first()).toBeAttached();
+
+  // Import an image so minimap and zoom controls also mount live glass layers.
+  await addFiles(page, ["sample.png"]);
+  await expect(page.locator(".canvas-minimap [data-glass=\"refract\"]")).toBeAttached();
+  await expect(page.locator(".canvas-controls [data-glass=\"refract\"]")).toBeAttached();
+
+  // Open Liquid UI settings, tune optics, toggle solid mode, and reset.
+  await page.getByRole("button", { name: "Liquid UI settings" }).click();
+  await expect(page.getByRole("dialog", { name: "Liquid UI." })).toBeVisible();
+
+  await page.getByRole("slider", { name: "Blur" }).fill("14");
+  await expect(page.locator("html")).toHaveCSS("--glass-blur", "14px");
+
+  await page.getByTestId("liquid-ui-toggle").click();
+  await expect(page.locator("html")).toHaveAttribute("data-liquid", "off");
+  await expect(page.locator('[data-glass="solid"]').first()).toBeAttached();
+
+  await page.getByRole("button", { name: "Reset liquid UI" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-liquid", "on");
+  await expect(page.locator("html")).toHaveCSS("--glass-blur", "8px");
+  await expect(page.locator("html")).toHaveCSS("--glass-opacity", "58%");
+
+  expect(pageErrors).toEqual([]);
+});

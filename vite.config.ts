@@ -1,18 +1,14 @@
 import { defineConfig } from "vite";
+import tailwindcss from "@tailwindcss/vite";
 import solid from "@solidjs/vite-plugin";
-import stylex from "@stylexjs/unplugin";
 
-export default defineConfig(({ mode }) => ({
-  plugins: [
-    stylex.vite({
-      dev: mode !== "production",
-      useCSSLayers: true,
-      runtimeInjection: false,
-    }),
-    solid({ include: /\.[jt]sx$/ }),
-  ],
+export default defineConfig({
+  plugins: [solid({ include: /\.[jt]sx$/ }), tailwindcss()],
   resolve: { dedupe: ["solid-js", "@solidjs/web"] },
-  optimizeDeps: { include: ["solid-js", "@solidjs/web"] },
+  optimizeDeps: {
+    include: ["solid-js", "@solidjs/web"],
+    exclude: ["@ui-sdk/core"],
+  },
   server: {
     host: "0.0.0.0",
     port: 5173,
@@ -23,4 +19,4 @@ export default defineConfig(({ mode }) => ({
     port: 4173,
     strictPort: true,
   },
-}));
+});

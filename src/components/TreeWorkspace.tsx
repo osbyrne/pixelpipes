@@ -1,5 +1,13 @@
-import { For, Show, createEffect, createMemo, createSignal, onSettled } from "solid-js";
+import {
+  For,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  onSettled,
+} from "solid-js";
 import { Icon } from "../ui/Icon";
+import { LiquidAction, LiquidGlassLayer } from "../ui/LiquidGlass";
 import { useEditor } from "../editor/context";
 import {
   ROOT_NODE_ID,
@@ -26,6 +34,9 @@ const MAX_ZOOM = 2.5;
 const DEFAULT_PAN = { x: 320, y: 92 };
 const clampZoom = (value: number) =>
   Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(value * 100) / 100));
+
+const floatingHandleClass =
+  "absolute grid size-7 place-items-center rounded-full border border-border-strong bg-surface text-foreground shadow-[0_4px_12px_rgb(0_0_0/0.14)] opacity-0 transition-[opacity,transform,background-color,border-color,color,box-shadow] duration-150 ease-spring hover:border-primary hover:bg-primary hover:text-primary-foreground liquid:glass-pill liquid:hover:border-primary liquid:hover:bg-primary liquid:hover:bg-none liquid:hover:text-primary-foreground";
 
 export function TreeWorkspace() {
   const e = useEditor();
@@ -187,7 +198,8 @@ export function TreeWorkspace() {
 
   const endPan = (event: PointerEvent, allowDeselect = false) => {
     if (!dragOrigin) return;
-    const shouldDeselect = allowDeselect && !dragOrigin.moved && event.button === 0;
+    const shouldDeselect =
+      allowDeselect && !dragOrigin.moved && event.button === 0;
     dragOrigin = null;
     setPanning(false);
     const el = event.currentTarget as HTMLElement;
@@ -256,10 +268,16 @@ export function TreeWorkspace() {
   const gridSize = () => Math.max(10, 22 * zoom());
 
   return (
-    <section class="tree-view" aria-label="Image effect tree">
+    <section
+      class="relative flex min-h-0 flex-1 flex-col bg-background"
+      aria-label="Image effect tree"
+    >
       <div
         ref={(el) => (viewportEl = el)}
-        class={`tree-canvas-viewport ${panning() ? "is-panning" : ""}`}
+        class={[
+          "tree-canvas-viewport relative min-h-0 min-w-0 flex-1 touch-none overflow-hidden bg-background bg-[radial-gradient(var(--canvas-dot)_1px,transparent_1px)]",
+          panning() ? "cursor-grabbing select-none" : "cursor-grab",
+        ]}
         aria-label="Interactive effect canvas"
         style={{
           "background-position": `${pan().x}px ${pan().y}px`,
@@ -274,26 +292,31 @@ export function TreeWorkspace() {
         <Show
           when={e.images().length}
           fallback={
-            <div class="tree-empty">
-              <span class="tree-empty-icon">
+            <div class="tree-empty relative z-10 flex min-h-full flex-col items-center justify-center p-8 text-center">
+              <span class="grid size-15 place-items-center rounded-[20px] border border-border bg-surface-raised text-foreground-soft shadow-[0_8px_24px_-8px_rgb(0_0_0/0.08)] liquid:glass-card">
                 <Icon name="layers" size={28} />
               </span>
-              <h1>One effect tree across every image.</h1>
-              <p>
+              <h1 class="mt-5 mb-2 max-w-[460px] font-sans text-[clamp(22px,3vw,30px)] font-semibold tracking-[-0.03em] text-foreground">
+                One effect tree across every image.
+              </h1>
+              <p class="mt-0 mb-6 max-w-[420px] leading-relaxed text-foreground-soft">
                 Import images onto the canvas, then hover any image or pipe to
                 insert effects or spawn new branches.
               </p>
-              <button
-                class="add-images-button primary-action"
-                onClick={e.openImport}
-              >
-                <Icon name="plus" size={16} /> Import images
-              </button>
+              <LiquidAction>
+                <button
+                  type="button"
+                  class="relative z-10 inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-transparent px-5 text-[13px] font-medium whitespace-nowrap text-foreground transition-transform duration-150 ease-spring active:scale-[0.97]"
+                  onClick={e.openImport}
+                >
+                  <Icon name="plus" size={16} /> Import images
+                </button>
+              </LiquidAction>
             </div>
           }
         >
           <div
-            class="tree-canvas-world"
+            class="tree-canvas-world relative origin-top-left will-change-transform"
             data-zoom={zoom().toFixed(2)}
             data-pan-x={Math.round(pan().x)}
             data-pan-y={Math.round(pan().y)}
@@ -304,7 +327,7 @@ export function TreeWorkspace() {
             }}
           >
             <svg
-              class="tree-connectors"
+              class="pointer-events-none absolute inset-0 overflow-visible"
               width={layout().width}
               height={layout().height}
               aria-hidden="true"
@@ -315,12 +338,18 @@ export function TreeWorkspace() {
                     `M ${line.x1} ${line.y1} C ${line.x1 + 54} ${line.y1}, ${line.x2 - 54} ${line.y2}, ${line.x2} ${line.y2}`;
                   const highlighted = () => hoveredEdgeKey() === line.key;
                   return (
-                    <g
-                      class={`tree-connector-group ${highlighted() ? "is-hovered" : ""}`}
-                    >
-                      <path class="tree-connector-stroke" d={d()} />
+                    <g>
                       <path
-                        class="tree-connector-hit"
+                        class={[
+                          "fill-none transition-[stroke,stroke-width] duration-150",
+                          highlighted()
+                            ? "stroke-[var(--foreground)] stroke-[2.5]"
+                            : "stroke-[var(--muted-faint)] stroke-[2]",
+                        ]}
+                        d={d()}
+                      />
+                      <path
+                        class="pointer-events-stroke cursor-pointer fill-none stroke-transparent stroke-[26]"
                         d={d()}
                         onPointerEnter={() => setHoveredEdgeKey(line.key)}
                         onPointerLeave={() =>
@@ -346,7 +375,14 @@ export function TreeWorkspace() {
                 const visible = () => hoveredEdgeKey() === line.key;
                 return (
                   <button
-                    class={`pipe-insert-btn ${visible() ? "is-visible" : ""}`}
+                    type="button"
+                    class={[
+                      floatingHandleClass,
+                      "z-[3] -translate-x-1/2 -translate-y-1/2 hover:scale-100 hover:opacity-100 focus-visible:scale-100 focus-visible:opacity-100",
+                      visible()
+                        ? "scale-100 opacity-100"
+                        : "scale-[0.8] opacity-0",
+                    ]}
                     style={{ left: `${midX()}px`, top: `${midY()}px` }}
                     aria-label={`Insert effect before ${childName()} on ${imageName()}`}
                     title={`Insert effect before ${childName()}`}
@@ -389,8 +425,8 @@ export function TreeWorkspace() {
                   getChildren(e.document(), card.nodeId).length > 0;
                 const cardLabel = () =>
                   card.kind === "source"
-                    ? image()?.filename ?? "source"
-                    : node()?.step.name ?? "effect";
+                    ? (image()?.filename ?? "source")
+                    : (node()?.step.name ?? "effect");
                 const appliedNames = () =>
                   card.kind === "effect"
                     ? (resolvePath(e.document(), card.nodeId)?.steps ?? [])
@@ -402,7 +438,12 @@ export function TreeWorkspace() {
                   <article
                     data-image-id={card.imageId}
                     data-node-id={card.nodeId}
-                    class={`tree-node-card ${card.kind} ${isExactSelected() ? "selected" : ""} ${isLinkedSelected() ? "linked-selected" : ""}`}
+                    class={[
+                      "tree-node-card group/card absolute z-[1] overflow-visible rounded-[12px] bg-transparent hover:z-[2]",
+                      card.kind,
+                      isExactSelected() && "selected",
+                      isLinkedSelected() && "linked-selected",
+                    ]}
                     style={{
                       left: `${card.x}px`,
                       top: `${card.y}px`,
@@ -416,23 +457,33 @@ export function TreeWorkspace() {
                         <Show when={node()}>
                           {(effectNode) => (
                             <button
-                              class="tree-node-pill"
+                              class={[
+                                "tree-node-pill absolute bottom-[calc(100%+8px)] left-0 flex max-w-[max(100%,220px)] cursor-pointer flex-col gap-0.5 rounded-2xl border bg-background/90 px-2.5 py-1.5 text-left shadow-[0_4px_12px_rgb(0_0_0/0.12)] transition-[border-color,box-shadow] duration-150 liquid:glass-pill",
+                                isExactSelected()
+                                  ? "border-foreground liquid:border-foreground"
+                                  : "border-border group-hover/card:border-border-strong liquid:group-hover/card:border-glass-edge-strong",
+                              ]}
                               type="button"
                               onClick={() =>
                                 e.selectNode(card.nodeId, card.imageId)
                               }
                             >
-                              <span class="tree-pill-header">
-                                <strong>{effectNode().step.name}</strong>
-                                <span class="tree-pill-badge">
+                              <span class="flex min-w-0 items-center gap-1.5">
+                                <strong class="truncate text-[11px] font-semibold text-foreground">
+                                  {effectNode().step.name}
+                                </strong>
+                                <span class="shrink-0 rounded-full bg-surface px-1.5 py-px text-[9px] whitespace-nowrap text-foreground-soft tabular-nums liquid:bg-[color-mix(in_srgb,var(--foreground)_9%,transparent)]">
                                   {formatStepValue(effectNode().step)}
                                 </span>
                               </span>
-                              <span class="tree-pill-desc">
-                                {effectPresentation[effectNode().step.type].description}
+                              <span class="truncate text-[9px] leading-[1.3] text-muted">
+                                {
+                                  effectPresentation[effectNode().step.type]
+                                    .description
+                                }
                               </span>
                               <Show when={appliedNames().length > 0}>
-                                <span class="tree-pill-effects">
+                                <span class="truncate text-[9px] leading-[1.3] font-medium text-foreground-soft">
                                   {appliedNames().join(" → ")}
                                 </span>
                               </Show>
@@ -444,23 +495,41 @@ export function TreeWorkspace() {
                       <Show when={image()}>
                         {(img) => (
                           <button
-                            class="tree-node-pill"
+                            class={[
+                              "tree-node-pill absolute bottom-[calc(100%+8px)] left-0 flex max-w-[max(100%,220px)] cursor-pointer flex-col gap-0.5 rounded-2xl border bg-background/90 px-2.5 py-1.5 text-left shadow-[0_4px_12px_rgb(0_0_0/0.12)] transition-[border-color,box-shadow] duration-150 liquid:glass-pill",
+                              isExactSelected()
+                                ? "border-foreground liquid:border-foreground"
+                                : "border-border group-hover/card:border-border-strong liquid:group-hover/card:border-glass-edge-strong",
+                            ]}
                             type="button"
                             onClick={() => e.selectNode(ROOT_NODE_ID, img().id)}
                           >
-                            <span class="tree-pill-header">
-                              <strong>{img().filename}</strong>
-                              <span class="tree-pill-badge">
+                            <span class="flex min-w-0 items-center gap-1.5">
+                              <strong class="truncate text-[11px] font-semibold text-foreground">
+                                {img().filename}
+                              </strong>
+                              <span class="shrink-0 rounded-full bg-surface px-1.5 py-px text-[9px] whitespace-nowrap text-foreground-soft tabular-nums liquid:bg-[color-mix(in_srgb,var(--foreground)_9%,transparent)]">
                                 {img().width} × {img().height}
                               </span>
                             </span>
-                            <span class="tree-pill-desc">Original image</span>
+                            <span class="truncate text-[9px] leading-[1.3] text-muted">
+                              Original image
+                            </span>
                           </button>
                         )}
                       </Show>
                     </Show>
 
-                    <div class="tree-node-inner">
+                    <div
+                      class={[
+                        "tree-node-inner relative size-full overflow-hidden rounded-[12px] transition-shadow duration-150",
+                        isExactSelected()
+                          ? "shadow-[0_0_0_2px_var(--foreground),var(--glass-float-shadow)]"
+                          : isLinkedSelected()
+                            ? "shadow-[0_0_0_1.5px_var(--muted-faint),0_0_0_3px_var(--linked-ring)]"
+                            : "shadow-[0_0_0_1px_var(--border-color),0_4px_12px_rgb(0_0_0/0.14)] group-hover/card:shadow-[0_0_0_1px_var(--border-strong),0_6px_18px_rgb(0_0_0/0.16)]",
+                      ]}
+                    >
                       <Show
                         when={card.kind === "source"}
                         fallback={
@@ -468,7 +537,8 @@ export function TreeWorkspace() {
                             {(effectNode) => (
                               <>
                                 <button
-                                  class="tree-node-select"
+                                  type="button"
+                                  class="flex size-full cursor-pointer flex-col border-0 bg-transparent p-0 text-left text-inherit focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-foreground"
                                   aria-label={`Select ${effectNode().step.name} on ${image()?.filename ?? "image"}`}
                                   aria-pressed={
                                     isExactSelected() ? "true" : "false"
@@ -477,14 +547,14 @@ export function TreeWorkspace() {
                                     e.selectNode(card.nodeId, card.imageId)
                                   }
                                 >
-                                  <div class="tree-thumbnail">
+                                  <div class="flex size-full items-center justify-center overflow-hidden bg-transparent">
                                     <Show
                                       when={
                                         render().status === "ready" &&
                                         render().url
                                       }
                                       fallback={
-                                        <span class="thumbnail-status">
+                                        <span class="rounded-full border border-border bg-background/90 px-2.5 py-1 text-[11px] text-muted liquid:glass-pill">
                                           {render().status === "error"
                                             ? "Preview unavailable"
                                             : "Rendering…"}
@@ -492,6 +562,7 @@ export function TreeWorkspace() {
                                       }
                                     >
                                       <img
+                                        class="block size-full object-fill"
                                         src={render().url}
                                         alt={`${effectNode().step.name} preview for ${image()?.filename ?? "image"}`}
                                       />
@@ -499,7 +570,8 @@ export function TreeWorkspace() {
                                   </div>
                                 </button>
                                 <button
-                                  class="tree-node-remove"
+                                  type="button"
+                                  class="absolute top-2 right-2 grid size-6.5 scale-90 cursor-pointer place-items-center rounded-full border border-border bg-background/88 text-foreground-soft opacity-0 transition-[opacity,transform,background-color,color,border-color,box-shadow] duration-150 ease-spring group-focus-within/card:scale-100 group-focus-within/card:opacity-100 group-hover/card:scale-100 group-hover/card:opacity-100 hover:scale-100 hover:bg-surface-hover hover:text-foreground hover:opacity-100 focus-visible:scale-100 focus-visible:opacity-100 liquid:glass-pill"
                                   aria-label={`Remove ${effectNode().step.name} on ${image()?.filename ?? "image"}`}
                                   title={`Remove ${effectNode().step.name}`}
                                   onClick={(event) => {
@@ -518,7 +590,8 @@ export function TreeWorkspace() {
                           {(img) => (
                             <>
                               <button
-                                class="tree-node-select"
+                                type="button"
+                                class="flex size-full cursor-pointer flex-col border-0 bg-transparent p-0 text-left text-inherit focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-foreground"
                                 aria-label={`Select source ${img().filename}`}
                                 aria-pressed={
                                   isExactSelected() ? "true" : "false"
@@ -527,15 +600,17 @@ export function TreeWorkspace() {
                                   e.selectNode(ROOT_NODE_ID, img().id)
                                 }
                               >
-                                <div class="tree-thumbnail">
+                                <div class="flex size-full items-center justify-center overflow-hidden bg-transparent">
                                   <img
+                                    class="block size-full object-fill"
                                     src={img().url}
                                     alt={`${img().filename} source`}
                                   />
                                 </div>
                               </button>
                               <button
-                                class="tree-node-remove"
+                                type="button"
+                                class="absolute top-2 right-2 grid size-6.5 scale-90 cursor-pointer place-items-center rounded-full border border-border bg-background/88 text-foreground-soft opacity-0 transition-[opacity,transform,background-color,color,border-color,box-shadow] duration-150 ease-spring group-focus-within/card:scale-100 group-focus-within/card:opacity-100 group-hover/card:scale-100 group-hover/card:opacity-100 hover:scale-100 hover:bg-surface-hover hover:text-foreground hover:opacity-100 focus-visible:scale-100 focus-visible:opacity-100 liquid:glass-pill"
                                 aria-label={`Remove ${img().filename}`}
                                 title={`Remove ${img().filename}`}
                                 onClick={(event) => {
@@ -552,7 +627,12 @@ export function TreeWorkspace() {
                     </div>
 
                     <button
-                      class="node-branch-btn"
+                      type="button"
+                      class={[
+                        floatingHandleClass,
+                        "top-1/2 -right-3.5 z-[4] -translate-y-1/2 scale-[0.82] group-focus-within/card:scale-100 group-focus-within/card:opacity-100 group-hover/card:scale-100 group-hover/card:opacity-100 hover:scale-100 hover:opacity-100 focus-visible:scale-100 focus-visible:opacity-100",
+                        isExactSelected() && "scale-100 opacity-100",
+                      ]}
                       aria-label={
                         hasChildren()
                           ? `Add new branch from ${cardLabel()} on ${image()?.filename ?? "image"}`
@@ -579,8 +659,12 @@ export function TreeWorkspace() {
 
           <TreeInspector />
 
-          <div class="canvas-bottom-left">
-            <Show when={bounds() && viewportSize().width > 0 ? bounds() : undefined}>
+          <div class="pointer-events-none absolute bottom-4 left-4 z-12 flex flex-col items-start gap-2 [&>*]:pointer-events-auto">
+            <Show
+              when={
+                bounds() && viewportSize().width > 0 ? bounds() : undefined
+              }
+            >
               {(b) => (
                 <CanvasMinimap
                   layout={layout()}
@@ -602,11 +686,14 @@ export function TreeWorkspace() {
             </Show>
 
             <div
-              class="ui-island canvas-controls"
+              class="ui-island canvas-controls relative inline-flex cursor-default items-center gap-0.5 rounded-full border border-border bg-background/90 p-1 shadow-[0_8px_28px_rgb(0_0_0/0.12)] liquid:glass-panel liquid:bg-transparent"
               role="group"
               aria-label="Canvas zoom controls"
             >
+              <LiquidGlassLayer radius={999} />
               <button
+                type="button"
+                class="relative z-10 inline-flex h-7 min-w-7 items-center justify-center rounded-full border-0 bg-transparent px-1.5 text-[11px] text-foreground-soft tabular-nums transition-[background-color,color] duration-150 hover:bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)] hover:text-foreground"
                 aria-label="Zoom out"
                 title="Zoom out"
                 onClick={() => zoomAt(zoom() - 0.15)}
@@ -614,21 +701,26 @@ export function TreeWorkspace() {
                 <Icon name="minus" size={14} />
               </button>
               <button
-                class="canvas-zoom-readout"
+                type="button"
+                class="relative z-10 inline-flex h-7 min-w-12 items-center justify-center rounded-full border-0 bg-transparent px-1.5 text-[11px] font-medium text-foreground tabular-nums transition-[background-color,color] duration-150 hover:bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)]"
                 title="Reset zoom to 100%"
                 onClick={resetView}
               >
                 {Math.round(zoom() * 100)}%
               </button>
               <button
+                type="button"
+                class="relative z-10 inline-flex h-7 min-w-7 items-center justify-center rounded-full border-0 bg-transparent px-1.5 text-[11px] text-foreground-soft tabular-nums transition-[background-color,color] duration-150 hover:bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)] hover:text-foreground"
                 aria-label="Zoom in"
                 title="Zoom in"
                 onClick={() => zoomAt(zoom() + 0.15)}
               >
                 <Icon name="plus" size={14} />
               </button>
-              <span class="canvas-controls-divider" />
+              <span class="relative z-10 mx-0.5 h-4 w-px bg-border" />
               <button
+                type="button"
+                class="relative z-10 inline-flex h-7 min-w-7 items-center justify-center rounded-full border-0 bg-transparent px-1.5 text-[11px] text-foreground-soft tabular-nums transition-[background-color,color] duration-150 hover:bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)] hover:text-foreground"
                 aria-label="Fit canvas"
                 title="Fit all trees in view"
                 onClick={fitView}

@@ -35,7 +35,7 @@ import {
   type RecipeNode,
 } from "../model/recipe-tree";
 
-export type EditorModal = "add" | "export" | "help" | null;
+export type EditorModal = "add" | "export" | "help" | "settings" | null;
 
 export type LoadedImage = {
   id: string;

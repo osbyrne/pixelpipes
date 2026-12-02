@@ -4,6 +4,7 @@ import {
   type CanvasBounds,
   type ForestLayout,
 } from "../../model/tree-layout";
+import { LiquidGlassLayer } from "../../ui/LiquidGlass";
 
 const MAP_W = 184;
 const MAP_H = 112;
@@ -70,10 +71,14 @@ export function CanvasMinimap(props: Props) {
   };
 
   return (
-    <div class="ui-island canvas-minimap" aria-label="Canvas minimap">
+    <div
+      class="ui-island canvas-minimap relative h-[112px] w-[184px] cursor-crosshair overflow-hidden rounded-2xl border border-border bg-background/90 shadow-[0_8px_28px_rgb(0_0_0/0.12)] max-[900px]:hidden liquid:glass-panel liquid:bg-transparent"
+      aria-label="Canvas minimap"
+    >
+      <LiquidGlassLayer radius={16} />
       <svg
         ref={(el) => (svgEl = el)}
-        class="canvas-minimap-svg"
+        class="relative z-10 block size-full touch-none"
         viewBox={`0 0 ${MAP_W} ${MAP_H}`}
         role="application"
         aria-label="Minimap viewport navigator"
@@ -107,7 +112,7 @@ export function CanvasMinimap(props: Props) {
         <For each={props.layout.connectors}>
           {(line) => (
             <path
-              class="minimap-connector"
+              class="fill-none stroke-[var(--muted-faint)] stroke-1 opacity-70"
               d={`M ${mx(line.x1)} ${my(line.y1)} L ${mx(line.x2)} ${my(line.y2)}`}
             />
           )}
@@ -119,7 +124,15 @@ export function CanvasMinimap(props: Props) {
               props.activeImageId === card.imageId;
             return (
               <rect
-                class={`minimap-card ${card.kind} ${selected() ? "selected" : ""}`}
+                class={[
+                  "minimap-card",
+                  card.kind === "source"
+                    ? "fill-[var(--surface-track)]"
+                    : "fill-[var(--surface-hover)]",
+                  selected()
+                    ? "stroke-[var(--foreground)] stroke-[1.4]"
+                    : "stroke-[var(--border-strong)] stroke-[0.8]",
+                ]}
                 x={mx(card.x)}
                 y={my(card.y)}
                 width={Math.max(4, card.width * projection().scale)}
@@ -130,7 +143,7 @@ export function CanvasMinimap(props: Props) {
           }}
         </For>
         <rect
-          class="minimap-viewport"
+          class="minimap-viewport fill-[var(--fill-active)] stroke-[var(--foreground)] stroke-[1.2]"
           x={mx(viewWorld().x)}
           y={my(viewWorld().y)}
           width={Math.max(8, viewWorld().w * projection().scale)}
