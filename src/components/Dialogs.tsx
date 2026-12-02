@@ -225,11 +225,13 @@ export function Dialogs() {
       </Show>
 
       <Show when={e.modal() === "export"}>
-        <img
-          class="max-h-[220px] w-full rounded-none bg-sunken object-contain"
-          src={e.exportPreviewUrl()}
-          alt="Export preview"
-        />
+        <div class="flex max-h-[220px] w-full items-center justify-center bg-sunken">
+          <img
+            class="transparency-grid block max-h-[220px] max-w-full object-contain"
+            src={e.exportPreviewUrl()}
+            alt="Export preview"
+          />
+        </div>
         <div class="flex justify-between pt-3 pb-4 text-[10px] text-muted tabular-nums">
           <span>
             {e.exportPreviewRender()?.logicalWidth ??

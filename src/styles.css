@@ -17,6 +17,8 @@
   --surface-hover: #e5e5e5;
   --surface-track: #d4d4d4;
   --canvas-dot: #d0d0d0;
+  --checker-a: #ffffff;
+  --checker-b: #e2e2e2;
 
   --foreground: #141414;
   --foreground-soft: #3d3d3d;
@@ -78,6 +80,8 @@
     --surface-hover: #1c1c1c;
     --surface-track: #232323;
     --canvas-dot: #1c1c1c;
+    --checker-a: #1a1a1a;
+    --checker-b: #282828;
 
     --foreground: #ededed;
     --foreground-soft: #a1a1a1;
@@ -136,6 +140,8 @@
   --surface-hover: #1c1c1c;
   --surface-track: #232323;
   --canvas-dot: #1c1c1c;
+  --checker-a: #1a1a1a;
+  --checker-b: #282828;
 
   --foreground: #ededed;
   --foreground-soft: #a1a1a1;
@@ -424,4 +430,15 @@
   background-color: rgb(0 0 0 / 0.32);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
+}
+
+@utility transparency-grid {
+  background-color: var(--checker-a);
+  background-image: conic-gradient(
+    var(--checker-b) 90deg,
+    var(--checker-a) 90deg 180deg,
+    var(--checker-b) 180deg 270deg,
+    var(--checker-a) 270deg
+  );
+  background-size: 16px 16px;
 }

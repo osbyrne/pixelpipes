@@ -574,7 +574,19 @@ export function TreeWorkspace() {
                                     e.selectNode(card.nodeId, card.imageId)
                                   }
                                 >
-                                  <div class="flex size-full items-center justify-center overflow-hidden bg-transparent">
+                                  <div
+                                    class={[
+                                      "flex size-full items-center justify-center overflow-hidden",
+                                      render().width &&
+                                      render().height &&
+                                      Math.abs(
+                                        render().width! / render().height! -
+                                          card.width / card.height,
+                                      ) > 0.02
+                                        ? "bg-sunken/40"
+                                        : "bg-transparent",
+                                    ]}
+                                  >
                                     <Show
                                       when={
                                         render().status === "ready" &&
@@ -590,15 +602,15 @@ export function TreeWorkspace() {
                                     >
                                       <img
                                         class={[
-                                          "block size-full",
+                                          "transparency-grid block",
                                           render().width &&
                                           render().height &&
                                           Math.abs(
                                             render().width! / render().height! -
                                               card.width / card.height,
                                           ) > 0.02
-                                            ? "bg-sunken/40 object-contain"
-                                            : "object-fill",
+                                            ? "max-h-full max-w-full object-contain"
+                                            : "size-full object-fill",
                                         ]}
                                         src={render().url}
                                         alt={`${effectNode().step.name} preview for ${image()?.filename ?? "image"}`}
@@ -639,7 +651,7 @@ export function TreeWorkspace() {
                               >
                                 <div class="flex size-full items-center justify-center overflow-hidden bg-transparent">
                                   <img
-                                    class="block size-full object-fill"
+                                    class="transparency-grid block size-full object-fill"
                                     src={img().url}
                                     alt={`${img().filename} source`}
                                   />

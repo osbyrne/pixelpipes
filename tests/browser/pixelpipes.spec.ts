@@ -307,6 +307,13 @@ test("Accepts dropped images across the workspace and preserves transparent pixe
   expect(Math.abs(alphaCardBox.width - alphaImgBox.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(alphaCardBox.height - alphaImgBox.height)).toBeLessThanOrEqual(1);
   await expect(page.locator(".tree-node-card.source .tree-node-inner")).toHaveCSS("border-radius", "0px");
+  const sourceImg = page.locator(".tree-node-card.source img");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(sourceImg).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(sourceImg).toHaveCSS("background-image", /conic-gradient/);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(sourceImg).toHaveCSS("background-color", "rgb(26, 26, 26)");
+  await expect(sourceImg).toHaveCSS("background-image", /conic-gradient/);
 
   // Long filenames wrap cleanly inside the source inspector with no horizontal scrollbar.
   await page.getByRole("button", { name: `Select source ${file.name}` }).click();
@@ -647,7 +654,9 @@ test("Exposes PWA manifest, icons, service worker offline boot, and install UI",
 
   await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
   await expect(headerInstall).toHaveCount(0);
-  await expect(page.getByText("Pixelpipes installed.")).toBeVisible();
+  await expect(
+    page.locator('[data-slot="toast-title"]', { hasText: "Pixelpipes installed." }),
+  ).toBeVisible();
 
   // Reloading while offline boots cleanly from the service worker precache.
   await context.setOffline(true);
@@ -812,7 +821,9 @@ test("Pastes images from the clipboard onto the canvas and disambiguates duplica
   await dispatchPaste("image.png");
   await expect(page.locator(".tree-node-card.source")).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Select source image.png" })).toBeVisible();
-  await expect(page.getByText("Pasted image.png.")).toBeVisible();
+  await expect(
+    page.locator('[data-slot="toast-title"]', { hasText: "Pasted image.png." }),
+  ).toBeVisible();
 
   // Paste a second screenshot with the same generic name -> disambiguated to "image-2.png"
   await dispatchPaste("image.png");

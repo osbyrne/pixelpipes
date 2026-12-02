@@ -101,11 +101,13 @@ export function TreeInspector() {
                   <p class="mt-1.5 mb-0 text-[11px] leading-normal text-muted">
                     {img().width} × {img().height} px · Original source
                   </p>
-                  <img
-                    class="my-4 block max-h-[170px] w-full rounded-none bg-sunken object-contain"
-                    src={img().url}
-                    alt={`${img().filename} source`}
-                  />
+                  <div class="my-4 flex max-h-[170px] w-full items-center justify-center bg-sunken">
+                    <img
+                      class="transparency-grid block max-h-[170px] max-w-full object-contain"
+                      src={img().url}
+                      alt={`${img().filename} source`}
+                    />
+                  </div>
                   <p class="mt-3.5 mb-4.5 text-[11px] leading-relaxed text-muted">
                     Hover the right edge of any card on the canvas and click{" "}
                     <strong class="text-foreground">+</strong> to add an effect
