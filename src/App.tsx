@@ -5,7 +5,6 @@ import { styles as s } from "./styles";
 import { createEditor } from "./editor/create-editor";
 import { EditorContext } from "./editor/context";
 import { Header } from "./components/Header";
-import { PipelineGrid } from "./components/PipelineGrid";
 import { TreeWorkspace } from "./components/TreeWorkspace";
 import { Toast } from "./components/Toast";
 import { Dialogs } from "./components/Dialogs";
@@ -32,7 +31,6 @@ export function App() {
         <Header />
         <div {...stylex.attrs(s.body)}>
           <main
-            {...stylex.attrs(s.workspace)}
             class={`workspace-shell ${dragging() ? "is-dragging" : ""}`}
             onDragEnter={(event) => {
               event.preventDefault();
@@ -59,12 +57,7 @@ export function App() {
               void editor.importFiles(event.dataTransfer?.files || null);
             }}
           >
-            <Show
-              when={editor.view() === "pipes"}
-              fallback={<TreeWorkspace />}
-            >
-              <PipelineGrid />
-            </Show>
+            <TreeWorkspace />
             <Show when={dragging()}>
               <div class="batch-drop-overlay">
                 <Icon name="image" size={38} />

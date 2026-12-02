@@ -1,28 +1,16 @@
-import type { Operation } from "../effects";
+import { definitions, type EffectCategory } from "../effects";
 
-export const effectPresentation: Record<
-  Operation,
+export const categoryPresentation: Record<
+  EffectCategory,
   { icon: string; description: string }
 > = {
-  exposure: { icon: "sun", description: "Find the light. Set the mood." },
-  contrast: {
-    icon: "contrast",
-    description: "Give your image a little more depth.",
-  },
-  temperature: {
-    icon: "thermometer",
-    description: "A little warmer. A little more you.",
-  },
-  saturation: {
-    icon: "droplet",
-    description: "Bring your colors to life.",
-  },
-  grain: {
-    icon: "grain",
-    description: "Perfectly imperfect. Add some texture.",
-  },
-  vignette: {
-    icon: "circle",
-    description: "Draw the eye to what matters.",
-  },
+  Artistic: { icon: "wand", description: "Painterly, comic, and optical styles" },
+  Blur: { icon: "blur", description: "Softening, motion, and mosaic filters" },
+  Color: { icon: "palette", description: "Hue, balance, monochrome, and color maps" },
+  "Distort & Noise": { icon: "wave", description: "Geometric warps, grain, and lens fringes" },
+  "Edge Detect": { icon: "edges", description: "Contours, reliefs, and sketch outlines" },
+  Enhance: { icon: "sparkles", description: "Sharpening, local contrast, and dehazing" },
+  Tone: { icon: "sliders", description: "Exposure, brightness, contrast, and curves" },
 };
+
+export const effectPresentation = definitions;

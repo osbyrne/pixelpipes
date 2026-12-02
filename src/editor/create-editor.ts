@@ -19,14 +19,12 @@ import {
 import {
   ROOT_NODE_ID,
   addChildEffect,
-  canMoveNode,
   deleteBranch,
   duplicateVariation,
   emptyRecipeDocument,
   getLeaves,
   insertEffectBetween,
   migrateLegacyLinearProject,
-  moveNode,
   removeStepSplice,
   renderSignature,
   resolveBranchForNode,
@@ -37,8 +35,7 @@ import {
   type RecipeNode,
 } from "../model/recipe-tree";
 
-export type WorkspaceView = "pipes" | "tree";
-export type EditorModal = "add" | "export" | "help" | "project" | null;
+export type EditorModal = "add" | "export" | "help" | null;
 
 export type LoadedImage = {
   id: string;
@@ -99,15 +96,11 @@ function targetKey(imageId: string, leafId: string): string {
 
 export function createEditor() {
   const initialDoc = loadDocument();
-  const [view, setView] = createSignal<WorkspaceView>("tree");
   const [document, setDocument] = createSignal<RecipeDocument>(initialDoc);
   const [images, setImages] = createSignal<LoadedImage[]>([]);
   const [activeImageId, setActiveImageId] = createSignal<string>("");
-  const [selectedNodeId, setSelectedNodeId] = createSignal<string>(
-    initialDoc.nodes.at(-1)?.id ?? ROOT_NODE_ID,
-  );
-  const [preferredBranchId, setPreferredBranchId] = createSignal<string | null>(
-    getLeaves(initialDoc)[0]?.id ?? null,
+  const [selectedNodeId, setSelectedNodeId] = createSignal<string | null>(
+    initialDoc.nodes.at(-1)?.id ?? null,
   );
   const [targetResults, setTargetResults] = createSignal<
     Record<string, TargetRenderResult>
@@ -153,41 +146,17 @@ export function createEditor() {
   const activeImage = createMemo(
     () => images().find((img) => img.id === activeImageId()) ?? images()[0],
   );
-  const selectedNode = createMemo<RecipeNode | undefined>(() =>
-    selectedNodeId() === ROOT_NODE_ID
-      ? undefined
-      : nodeById().get(selectedNodeId()),
+  const selectedNode = createMemo<RecipeNode | undefined>(() => {
+    const sel = selectedNodeId();
+    return sel && sel !== ROOT_NODE_ID ? nodeById().get(sel) : undefined;
+  });
+
+  const exportNodeId = createMemo<string>(
+    () => selectedNodeId() ?? leaves()[0]?.id ?? ROOT_NODE_ID,
   );
 
-  // Active branch for Pipes view: stays stable while valid, follows selection when switching branches.
-  const activeBranchId = createMemo<string | null>(() => {
-    const doc = document();
-    const allLeaves = leaves();
-    if (!allLeaves.length) return null;
-    const preferred = preferredBranchId();
-    const sel = selectedNodeId();
-    if (preferred && allLeaves.some((leaf) => leaf.id === preferred)) {
-      if (sel === ROOT_NODE_ID) return preferred;
-      const preferredPath = resolvePath(doc, preferred);
-      if (preferredPath?.nodeIds.includes(sel)) return preferred;
-    }
-    return resolveBranchForNode(doc, sel)?.id ?? allLeaves[0].id;
-  });
-
-  const activeBranchNodes = createMemo<RecipeNode[]>(() => {
-    const branchId = activeBranchId();
-    if (!branchId) return [];
-    return resolvePath(document(), branchId)?.nodes ?? [];
-  });
-
-  // In Pipes view we export the active branch's final output; in Tree view we export the selected node.
-  const exportTargetNodeId = createMemo<string>(() => {
-    if (view() === "tree") return selectedNodeId();
-    return activeBranchId() ?? ROOT_NODE_ID;
-  });
-
   const exportSteps = createMemo<Step[]>(() => {
-    const path = resolvePath(document(), exportTargetNodeId());
+    const path = resolvePath(document(), exportNodeId());
     return path ? path.steps : [];
   });
 
@@ -360,10 +329,11 @@ export function createEditor() {
   const clampSelection = (nextDoc: RecipeDocument) => {
     const sel = selectedNodeId();
     if (
+      sel !== null &&
       sel !== ROOT_NODE_ID &&
       !nextDoc.nodes.some((node) => node.id === sel)
     ) {
-      setSelectedNodeId(nextDoc.nodes.at(-1)?.id ?? ROOT_NODE_ID);
+      setSelectedNodeId(nextDoc.nodes.at(-1)?.id ?? null);
     }
   };
 
@@ -397,32 +367,21 @@ export function createEditor() {
   const selectNode = (nodeId: string, imageId?: string) => {
     if (imageId) setActiveImageId(imageId);
     setSelectedNodeId(nodeId);
-    const branch = resolveBranchForNode(document(), nodeId);
-    if (branch) setPreferredBranchId(branch.id);
   };
 
-  const selectBranch = (leafId: string) => {
-    setPreferredBranchId(leafId);
-    const path = resolvePath(document(), leafId);
-    if (!path?.nodeIds.includes(selectedNodeId())) {
-      setSelectedNodeId(leafId);
-    }
+  const clearSelection = () => {
+    setSelectedNodeId(null);
   };
 
   const addEffect = (type: Operation, parentId?: string) => {
     const targetParent =
-      parentId ??
-      addParentId() ??
-      (view() === "tree"
-        ? selectedNodeId()
-        : activeBranchId() ?? ROOT_NODE_ID);
+      parentId ?? addParentId() ?? selectedNodeId() ?? ROOT_NODE_ID;
     const nodeId = crypto.randomUUID();
     const stepId = crypto.randomUUID();
     const next = addChildEffect(document(), targetParent, type, nodeId, stepId);
     if (next === document()) return;
     commit(next);
     setSelectedNodeId(nodeId);
-    setPreferredBranchId(nodeId);
     setAddParentId(null);
     setModal(null);
   };
@@ -445,12 +404,10 @@ export function createEditor() {
     if (next === document()) return;
     commit(next);
     setSelectedNodeId(nodeId);
-    const branch = resolveBranchForNode(next, nodeId);
-    if (branch) setPreferredBranchId(branch.id);
   };
 
   const duplicateNode = (nodeId = selectedNodeId()) => {
-    if (nodeId === ROOT_NODE_ID) return;
+    if (!nodeId || nodeId === ROOT_NODE_ID) return;
     const newNodeId = crypto.randomUUID();
     const next = duplicateVariation(
       document(),
@@ -461,7 +418,6 @@ export function createEditor() {
     if (next === document()) return;
     commit(next);
     setSelectedNodeId(newNodeId);
-    setPreferredBranchId(newNodeId);
   };
 
   const updateNode = (
@@ -473,47 +429,19 @@ export function createEditor() {
     commit(next, !gestureActive);
   };
 
-  const toggleNode = (nodeId: string) => {
-    const node = nodeById().get(nodeId);
-    if (!node) return;
-    commit(updateEffect(document(), nodeId, { enabled: !node.step.enabled }));
-  };
-
-  const canMove = (nodeId: string, direction: -1 | 1) =>
-    canMoveNode(document(), nodeId, direction);
-
-  const move = (nodeId: string, direction: -1 | 1) => {
-    const next = moveNode(document(), nodeId, direction);
-    if (next === document()) return;
-    commit(next);
-  };
-
   const removeStep = (nodeId: string) => {
     const result = removeStepSplice(document(), nodeId);
     if (result.document === document()) return;
     commit(result.document);
-    setSelectedNodeId(result.selectedId);
+    if (selectedNodeId() === nodeId) setSelectedNodeId(null);
   };
 
   const removeBranch = (nodeId = selectedNodeId()) => {
-    if (nodeId === ROOT_NODE_ID) return;
+    if (!nodeId || nodeId === ROOT_NODE_ID) return;
     const result = deleteBranch(document(), nodeId);
     if (result.document === document()) return;
     commit(result.document);
     setSelectedNodeId(result.selectedId);
-  };
-
-  const setProjectName = (name: string) => {
-    setDocument((prev) => ({ ...prev, name }));
-  };
-
-  const saveProjectName = () => {
-    if (!document().name.trim()) {
-      notify("Give your project a name.");
-      return false;
-    }
-    persist(document());
-    return true;
   };
 
   // Image lifecycle
@@ -587,7 +515,7 @@ export function createEditor() {
       notify("Import an image to export.");
       return;
     }
-    const targetNode = options.nodeId ?? exportTargetNodeId();
+    const targetNode = options.nodeId ?? exportNodeId();
     const path = resolvePath(document(), targetNode);
     const steps = path ? path.steps : [];
     const format = options.format ?? exportFormat();
@@ -642,14 +570,6 @@ export function createEditor() {
         description: "Add an effect",
         when: notInInput,
       }),
-      registerShortcut("mod+1", () => setView("tree"), {
-        description: "Tree canvas view",
-        when: notInInput,
-      }),
-      registerShortcut("mod+2", () => setView("pipes"), {
-        description: "Pipes table view",
-        when: notInInput,
-      }),
     ];
     if (isApple) {
       cleanups.push(
@@ -670,12 +590,10 @@ export function createEditor() {
   const exportPreviewUrl = createMemo(() => {
     const image = activeImage();
     if (!image) return "";
-    return getNodeRender(image, exportTargetNodeId()).url || image.url;
+    return getNodeRender(image, exportNodeId()).url || image.url;
   });
 
   return {
-    view,
-    setView,
     document,
     nodeById,
     leaves,
@@ -686,10 +604,7 @@ export function createEditor() {
     selectedNodeId,
     selectedNode,
     selectNode,
-    activeBranchId,
-    activeBranchNodes,
-    selectBranch,
-    exportTargetNodeId,
+    clearSelection,
     exportSteps,
     exportPreviewUrl,
     getNodeRender,
@@ -704,13 +619,8 @@ export function createEditor() {
     insertBetween,
     duplicateNode,
     updateNode,
-    toggleNode,
-    canMove,
-    move,
     removeStep,
     removeBranch,
-    setProjectName,
-    saveProjectName,
     importFiles,
     removeImage,
     importing,

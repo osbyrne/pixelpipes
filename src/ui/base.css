@@ -1,43 +1,101 @@
 /*
- * Shared greyscale tokens for Pixelpipes.
+ * Shared greyscale tokens for Pixelpipes (light & dark via prefers-color-scheme).
  * Colour belongs to the photographs; the chrome stays neutral so it never
  * competes with the image being edited.
  */
 :root {
-  color-scheme: dark;
+  color-scheme: light dark;
 
   --px-font: "Geist", ui-sans-serif, system-ui, sans-serif;
   --px-font-mono: "Geist Mono", ui-monospace, "SF Mono", monospace;
 
-  /* Surfaces, darkest to lightest */
-  --px-bg-sunken: #000;
-  --px-bg: #0a0a0a;
-  --px-gray-100: #111111;
-  --px-gray-200: #161616;
-  --px-gray-300: #1c1c1c;
-  --px-gray-400: #232323;
+  /* Light theme surfaces */
+  --px-bg-sunken: #eaeaea;
+  --px-bg: #f5f5f5;
+  --px-gray-100: #ffffff;
+  --px-gray-200: #efefef;
+  --px-gray-300: #e5e5e5;
+  --px-gray-400: #d4d4d4;
+  --px-canvas-dot: #d0d0d0;
 
   /* Text and icons, quietest to loudest */
-  --px-gray-600: #5c5c5c;
-  --px-gray-800: #7c7c7c;
-  --px-gray-900: #a1a1a1;
-  --px-gray-1000: #ededed;
-  --px-on-contrast: #0a0a0a;
+  --px-gray-600: #999999;
+  --px-gray-800: #666666;
+  --px-gray-900: #3d3d3d;
+  --px-gray-1000: #141414;
+  --px-on-contrast: #ffffff;
+  --px-primary-hover: #000000;
 
-  /* Hairlines and washes */
-  --px-border-subtle: rgb(255 255 255 / 0.07);
-  --px-border: rgb(255 255 255 / 0.1);
-  --px-border-strong: rgb(255 255 255 / 0.18);
-  --px-fill-hover: rgb(255 255 255 / 0.05);
-  --px-fill-active: rgb(255 255 255 / 0.08);
-  --px-focus: #ededed;
+  /* Hairlines, washes, overlays, shadows */
+  --px-border-subtle: rgb(0 0 0 / 0.07);
+  --px-border: rgb(0 0 0 / 0.11);
+  --px-border-strong: rgb(0 0 0 / 0.2);
+  --px-fill-hover: rgb(0 0 0 / 0.04);
+  --px-fill-active: rgb(0 0 0 / 0.08);
+  --px-focus: #141414;
+  --px-island-bg: rgb(255 255 255 / 0.88);
+  --px-overlay-bg: rgb(255 255 255 / 0.92);
+  --px-scrim-button-bg: rgb(255 255 255 / 0.88);
+  --px-checker-a: #e8e8e8;
+  --px-checker-b: #f4f4f4;
+  --px-shadow-island: 0 8px 28px rgb(0 0 0 / 0.1);
+  --px-shadow-popover: 0 18px 46px rgb(0 0 0 / 0.16);
+  --px-shadow-dialog: 0 24px 80px rgb(0 0 0 / 0.2);
+  --px-shadow-handle: 0 4px 12px rgb(0 0 0 / 0.14);
+  --px-linked-ring: rgb(0 0 0 / 0.14);
+  --px-selection-bg: rgb(20 20 20 / 0.9);
+  --px-selection-fg: #ffffff;
+  --px-scrollbar: rgb(0 0 0 / 0.16);
+  --px-scrollbar-hover: rgb(0 0 0 / 0.28);
 
-  /* Kept for existing consumers */
   --pixel-accent: var(--px-gray-1000);
-  --pixel-accent-strong: #fff;
-  --pixel-dialog-backdrop: rgb(0 0 0 / 0.72);
-  --pixel-dialog-surface: var(--px-bg);
+  --pixel-accent-strong: var(--px-primary-hover);
+  --pixel-dialog-backdrop: rgb(0 0 0 / 0.35);
+  --pixel-dialog-surface: var(--px-gray-100);
   --pixel-dialog-border: var(--px-border);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --px-bg-sunken: #000000;
+    --px-bg: #0a0a0a;
+    --px-gray-100: #111111;
+    --px-gray-200: #161616;
+    --px-gray-300: #1c1c1c;
+    --px-gray-400: #232323;
+    --px-canvas-dot: #1c1c1c;
+
+    --px-gray-600: #5c5c5c;
+    --px-gray-800: #7c7c7c;
+    --px-gray-900: #a1a1a1;
+    --px-gray-1000: #ededed;
+    --px-on-contrast: #0a0a0a;
+    --px-primary-hover: #ffffff;
+
+    --px-border-subtle: rgb(255 255 255 / 0.07);
+    --px-border: rgb(255 255 255 / 0.1);
+    --px-border-strong: rgb(255 255 255 / 0.18);
+    --px-fill-hover: rgb(255 255 255 / 0.05);
+    --px-fill-active: rgb(255 255 255 / 0.08);
+    --px-focus: #ededed;
+    --px-island-bg: rgb(16 16 16 / 0.88);
+    --px-overlay-bg: rgb(0 0 0 / 0.94);
+    --px-scrim-button-bg: rgb(10 10 10 / 0.85);
+    --px-checker-a: #161616;
+    --px-checker-b: #0f0f0f;
+    --px-shadow-island: 0 8px 28px rgb(0 0 0 / 0.45);
+    --px-shadow-popover: 0 18px 50px rgb(0 0 0 / 0.6);
+    --px-shadow-dialog: 0 24px 100px rgb(0 0 0 / 0.53);
+    --px-shadow-handle: 0 4px 14px rgb(0 0 0 / 0.45);
+    --px-linked-ring: rgb(255 255 255 / 0.15);
+    --px-selection-bg: rgb(255 255 255 / 0.9);
+    --px-selection-fg: #000000;
+    --px-scrollbar: rgb(255 255 255 / 0.12);
+    --px-scrollbar-hover: rgb(255 255 255 / 0.2);
+
+    --pixel-dialog-backdrop: rgb(0 0 0 / 0.72);
+    --pixel-dialog-surface: var(--px-bg);
+  }
 }
 
 @layer ui-sdk, reset, base;
@@ -100,19 +158,19 @@
     accent-color: var(--px-gray-1000);
   }
   ::selection {
-    background: rgb(255 255 255 / 0.9);
-    color: #000;
+    background: var(--px-selection-bg);
+    color: var(--px-selection-fg);
   }
   ::-webkit-scrollbar {
     height: 6px;
     width: 6px;
   }
   ::-webkit-scrollbar-thumb {
-    background: rgb(255 255 255 / 0.12);
+    background: var(--px-scrollbar);
     border-radius: 9px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgb(255 255 255 / 0.2);
+    background: var(--px-scrollbar-hover);
   }
   ::-webkit-scrollbar-track {
     background: transparent;

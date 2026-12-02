@@ -2,6 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 
 export const styles = stylex.create({
   app: {
+    position: "relative",
     height: "100dvh",
     minHeight: 600,
     display: "flex",
@@ -9,19 +10,6 @@ export const styles = stylex.create({
     backgroundColor: "var(--px-bg)",
     color: "var(--px-gray-1000)",
     overflow: "hidden",
-  },
-  header: {
-    height: 62,
-    flexShrink: 0,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    borderBottomWidth: 1,
-    borderBottomStyle: "solid",
-    borderBottomColor: "var(--px-border-subtle)",
-    paddingInline: 20,
-    gap: 18,
-    backgroundColor: "var(--px-bg)",
   },
   body: {
     display: "flex",
@@ -44,8 +32,8 @@ export const styles = stylex.create({
     borderWidth: 1,
     borderStyle: "solid",
     borderColor: "var(--px-border)",
-    borderRadius: 6,
-    padding: "8px 12px",
+    borderRadius: 7,
+    padding: "7px 11px",
     backgroundColor: "var(--px-gray-200)",
     color: "var(--px-gray-1000)",
     fontSize: 12,
@@ -58,6 +46,6 @@ export const styles = stylex.create({
     backgroundColor: "var(--px-gray-1000)",
     color: "var(--px-on-contrast)",
     borderColor: "var(--px-gray-1000)",
-    ":hover": { backgroundColor: "#ffffff" },
+    ":hover": { backgroundColor: "var(--px-primary-hover)" },
   },
 });

@@ -23,7 +23,11 @@ export function TreeInspector() {
   });
 
   return (
-    <aside class="tree-inspector" aria-label="Selected node inspector">
+    <Show when={e.selectedNodeId() !== null && (e.selectedNode() || e.activeImage())}>
+      <aside
+        class="ui-island tree-inspector"
+        aria-label="Selected node inspector"
+      >
       <div class="tree-inspector-heading">
         <span>Selected node</span>
         <span class="node-kind">
@@ -115,7 +119,7 @@ export function TreeInspector() {
               <div class="slider-heading">
                 <label for="tree-effect-value">{def().name}</label>
                 <output for="tree-effect-value">
-                  {node().step.value > 0 ? "+" : ""}
+                  {def().min < 0 && node().step.value > 0 ? "+" : ""}
                   {node().step.value}
                   {def().unit ? ` ${def().unit}` : ""}
                 </output>
@@ -126,7 +130,7 @@ export function TreeInspector() {
                 label={`${def().name} amount`}
                 min={def().min}
                 max={def().max}
-                step={node().step.type === "exposure" ? 0.05 : 1}
+                step={def().step}
                 value={node().step.value}
                 onEditStart={e.checkpoint}
                 onEditEnd={e.endGesture}
@@ -173,6 +177,7 @@ export function TreeInspector() {
           );
         }}
       </Show>
-    </aside>
+      </aside>
+    </Show>
   );
 }

@@ -6,55 +6,6 @@ import {
   transparentPngFixture,
 } from "./helpers";
 
-async function expectMatrix(page: Page, images: number, effects: number) {
-  await expect(page.locator(".source-cell")).toHaveCount(images);
-  await expect(page.locator(".pipeline-effect-row")).toHaveCount(effects);
-  await expect(page.locator(".rendered-cell")).toHaveCount(images * effects);
-  await expect
-    .poll(() =>
-      page.locator(".pipeline-table").evaluate((table: HTMLTableElement) => {
-        const header = table.tHead!.rows[0];
-        const rows = [header, ...table.tBodies[0].rows];
-        const reference = Array.from(header.cells).map((cell) =>
-          cell.getBoundingClientRect(),
-        );
-        const imageIds = Array.from(header.cells)
-          .slice(1)
-          .map((cell) => cell.getAttribute("data-image-id"));
-        const errors: string[] = [];
-        for (const [rowIndex, row] of rows.entries()) {
-          if (row.cells.length !== header.cells.length)
-            errors.push(`row ${rowIndex}: cell count mismatch`);
-          for (const [columnIndex, cell] of Array.from(row.cells).entries()) {
-            const rect = cell.getBoundingClientRect();
-            if (
-              !reference[columnIndex] ||
-              Math.abs(rect.x - reference[columnIndex].x) > 1 ||
-              Math.abs(rect.width - reference[columnIndex].width) > 1
-            )
-              errors.push(`row ${rowIndex}, column ${columnIndex}: misaligned`);
-            if (
-              rowIndex > 0 &&
-              columnIndex > 0 &&
-              cell.getAttribute("data-image-id") !== imageIds[columnIndex - 1]
-            )
-              errors.push(`row ${rowIndex}, column ${columnIndex}: wrong image`);
-            if (Math.abs(rect.top - row.getBoundingClientRect().top) > 1)
-              errors.push(`row ${rowIndex}, column ${columnIndex}: wrong row`);
-          }
-          if (
-            rowIndex > 0 &&
-            row.getBoundingClientRect().top <
-              rows[rowIndex - 1].getBoundingClientRect().bottom - 1
-          )
-            errors.push(`row ${rowIndex}: overlaps prior row`);
-        }
-        return errors;
-      }),
-    )
-    .toEqual([]);
-}
-
 async function addFiles(page: Page, names: string[]) {
   const buffer = samplePngFixture();
   await page.locator('input[type="file"]').setInputFiles(
@@ -62,25 +13,68 @@ async function addFiles(page: Page, names: string[]) {
   );
 }
 
+const EFFECT_CATEGORY: Record<string, string> = {
+  Exposure: "Tone",
+  Contrast: "Tone",
+  Temperature: "Color",
+  Saturation: "Color",
+  "Film grain": "Distort & Noise",
+  "Gaussian blur": "Blur",
+  "Sobel edge": "Edge Detect",
+};
+
 async function pickEffectFromPopover(page: Page, effectName: string) {
-  await page
+  const category = EFFECT_CATEGORY[effectName];
+  if (!category) throw new Error(`Unknown test effect category for ${effectName}`);
+  const trigger = page
     .locator(".effect-picker-popover")
-    .getByRole("menuitem", { name: new RegExp(`^${effectName}`) })
-    .click();
+    .first()
+    .getByRole("menuitem", { name: new RegExp(`^${category}`) });
+  await trigger.hover();
+  const item = page
+    .locator(".effect-submenu-content")
+    .getByRole("menuitem", { name: new RegExp(`^${effectName}`) });
+  await expect(item).toBeVisible();
+  await item.click();
 }
 
-test("Effect canvas supports pan/zoom, hover + pipe insertion, hover + branching, and syncs with Pipes", async ({ page }) => {
+test("Effect canvas supports pan/zoom, hover + pipe insertion, branching, undo/redo, and export", async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.goto("/");
 
-  // App starts empty on the Tree/Canvas view with 0 images and 0 effects.
-  await expect(page.locator(".tree-empty")).toBeVisible();
-  await expect(page.locator("#child-operation")).toHaveCount(0);
+  // Follows browser light and dark color schemes automatically.
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(245, 245, 245)");
+  await expect(page.locator("body")).toHaveCSS("color", "rgb(20, 20, 20)");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(10, 10, 10)");
+  await expect(page.locator("body")).toHaveCSS("color", "rgb(237, 237, 237)");
 
-  // Import two images onto the canvas.
+  // App starts empty with 0 images, 0 effects, and neither Pipes tab nor top-bar Effects dropdown.
+  await expect(page.locator(".tree-empty")).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Pipes" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Effects" })).toHaveCount(0);
+
+  // Import two images onto the canvas; nothing is selected yet so inspector is hidden.
   await addFiles(page, ["first.png", "second.png"]);
   await expect(page.locator(".tree-node-card.source")).toHaveCount(2);
+  await expect(page.locator(".tree-inspector")).toHaveCount(0);
+
+  // Canvas spans full viewport edge-to-edge; selecting a card reveals the left floating inspector,
+  // and clicking away on empty canvas deselects it and hides the inspector.
+  const pageSize = page.viewportSize()!;
+  const canvasBox = (await page.locator(".tree-canvas-viewport").boundingBox())!;
+  expect(canvasBox.width).toBe(pageSize.width);
+  expect(canvasBox.height).toBe(pageSize.height);
+
+  await page.getByRole("button", { name: "Select source first.png" }).click();
+  await expect(page.locator(".tree-inspector")).toBeVisible();
+  const inspectorBox = (await page.locator(".tree-inspector").boundingBox())!;
+  expect(inspectorBox.x).toBeLessThan(32);
+
+  await page.mouse.click(canvasBox.x + canvasBox.width - 60, canvasBox.y + canvasBox.height - 60);
+  await expect(page.locator(".tree-inspector")).toHaveCount(0);
 
   // Hover source card edge and click + to add Exposure, then Contrast.
   await page.getByRole("button", { name: "Select source first.png" }).hover();
@@ -94,7 +88,7 @@ test("Effect canvas supports pan/zoom, hover + pipe insertion, hover + branching
   await expect(page.locator(".tree-node-card.effect")).toHaveCount(4);
   await expect(page.locator(".tree-node-card img")).toHaveCount(6);
 
-  // Insert Temperature IN BETWEEN Exposure and Contrast via the hover + button on the pipe!
+  // Insert Temperature IN BETWEEN Exposure and Contrast via the hover + button on the pipe.
   const pipeBtn = page.getByRole("button", { name: "Insert effect before Contrast on first.png" });
   await pipeBtn.focus();
   await pipeBtn.click();
@@ -102,7 +96,7 @@ test("Effect canvas supports pan/zoom, hover + pipe insertion, hover + branching
   await expect(page.locator(".tree-node-card.effect")).toHaveCount(6);
   await expect(page.locator(".tree-node-card img")).toHaveCount(8);
 
-  // Spawn a brand-new sibling branch (Saturation) off Exposure via Exposure's hover + handle!
+  // Spawn a brand-new sibling branch (Saturation) off Exposure via Exposure's hover + handle.
   await page.getByRole("button", { name: "Select Exposure on first.png" }).hover();
   await page.getByRole("button", { name: "Add new branch from Exposure on first.png" }).click();
   await pickEffectFromPopover(page, "Saturation");
@@ -119,9 +113,9 @@ test("Effect canvas supports pan/zoom, hover + pipe insertion, hover + branching
 
   const viewportBox = (await page.locator(".tree-canvas-viewport").boundingBox())!;
   const panBefore = Number(await world.getAttribute("data-pan-x"));
-  await page.mouse.move(viewportBox.x + viewportBox.width - 30, viewportBox.y + viewportBox.height - 30);
+  await page.mouse.move(viewportBox.x + viewportBox.width - 60, viewportBox.y + viewportBox.height - 90);
   await page.mouse.down();
-  await page.mouse.move(viewportBox.x + viewportBox.width - 130, viewportBox.y + viewportBox.height - 80);
+  await page.mouse.move(viewportBox.x + viewportBox.width - 160, viewportBox.y + viewportBox.height - 140);
   await page.mouse.up();
   const panAfter = Number(await world.getAttribute("data-pan-x"));
   expect(panAfter).toBeLessThan(panBefore - 50);
@@ -144,82 +138,18 @@ test("Effect canvas supports pan/zoom, hover + pipe insertion, hover + branching
   await expect(contrastCard.locator("img")).toHaveAttribute("src", contrastUrlBefore!);
 
   await page.getByRole("button", { name: "Select Exposure on first.png" }).click();
-  await page.getByRole("slider", { name: "Exposure amount" }).fill("1");
+  const exposure = page.getByRole("slider", { name: "Exposure amount" });
+  await exposure.fill("1");
   await expect.poll(() => contrastCard.locator("img").getAttribute("src")).not.toBe(contrastUrlBefore);
 
-  // Direct export of selected branch from Tree inspector.
-  await satFirstCard.click();
-  const treeExport = await downloadPng(page, () =>
-    page.getByRole("button", { name: "Export selected" }).click(),
-  );
-  const sourceDimensions = await page.locator(".tree-node-card.source img").first().evaluate(
-    (image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight],
-  );
-  expect([treeExport.width, treeExport.height]).toEqual(sourceDimensions);
-
-  // Switch to Pipes view — inserted Temperature and branched Saturation both appear cleanly!
-  await page.getByRole("radio", { name: "Pipes" }).click();
-  await expect(page.getByRole("radiogroup", { name: "Active branch" })).toBeVisible();
-  await expectMatrix(page, 2, 2); // Exposure -> Saturation
-  await page.getByRole("radio", { name: "Contrast" }).click();
-  await expectMatrix(page, 2, 3); // Exposure -> Temperature -> Contrast
-
-  // Undo/redo works seamlessly across views.
-  await page.getByRole("radio", { name: "Tree" }).click();
-  await satFirstCard.click();
-  await page.getByRole("button", { name: "Duplicate variation" }).click();
-  await expect(page.locator(".tree-node-card.effect")).toHaveCount(10);
-  await page.getByRole("button", { name: "Delete branch" }).click();
-  await expect(page.locator(".tree-node-card.effect")).toHaveCount(8);
-  await page.getByRole("button", { name: "Undo (⌘Z)" }).click();
-  await expect(page.locator(".tree-node-card.effect")).toHaveCount(10);
-
-  expect(pageErrors).toEqual([]);
-});
-
-test("Pipes view supports hover + insertion between rows, column lifecycle, geometry, undo/redo, and export", async ({ page }) => {
-  const pageErrors: string[] = [];
-  page.on("pageerror", (error) => pageErrors.push(error.message));
-  await page.goto("/");
-  await page.getByRole("radio", { name: "Pipes" }).click();
-
-  await expectMatrix(page, 0, 0);
-  await expect(page.locator(".pipeline-empty")).toBeVisible();
-
-  await addFiles(page, ["photo.png"]);
-  // Add Exposure then Film grain at the tail, then insert Contrast in between via pipe hover +!
-  await page.getByRole("button", { name: "Add effect to end of pipeline" }).click();
-  await pickEffectFromPopover(page, "Exposure");
-  await page.getByRole("button", { name: "Add effect to end of pipeline" }).click();
-  await pickEffectFromPopover(page, "Film grain");
-  await expectMatrix(page, 1, 2);
-
-  const insertBetweenRows = page.getByRole("button", { name: "Insert effect before Film grain", exact: true });
-  await insertBetweenRows.focus();
-  await insertBetweenRows.click();
-  await pickEffectFromPopover(page, "Contrast");
-  await expectMatrix(page, 1, 3);
-  await expect(page.locator(".rendered-cell img")).toHaveCount(3);
-  await expect(page.locator(".rendered-cell .image-meta").first()).toContainText("Cached");
-
-  const sourceDimensions = await page.locator(".source-cell img").first().evaluate(
-    (image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight],
-  );
+  // Slider keyboard adjustment, undo/redo buttons & shortcuts, and export dialog output diff.
   const beforeEdit = await downloadPng(page, async () => {
     await page.getByRole("button", { name: "Export", exact: true }).click();
     await page.getByRole("button", { name: "Download image" }).click();
   });
-  const exposure = page.getByRole("slider", { name: "Exposure amount" });
-  await exposure.fill("1");
   await exposure.focus();
   await exposure.press("ArrowRight");
-  const edited = await downloadPng(page, async () => {
-    await page.getByRole("button", { name: "Export", exact: true }).click();
-    await page.getByRole("button", { name: "Download image" }).click();
-  });
-  expect(edited.data.equals(beforeEdit.data)).toBe(false);
-  expect([edited.width, edited.height]).toEqual(sourceDimensions);
-
+  await expect(exposure).toHaveValue("1.05");
   await page.getByRole("button", { name: "Undo (⌘Z)" }).click();
   await expect(exposure).toHaveValue("1");
   await page.getByRole("button", { name: "Redo (⌘⇧Z)" }).click();
@@ -230,31 +160,50 @@ test("Pipes view supports hover + insertion between rows, column lifecycle, geom
   await page.keyboard.press("Control+Shift+Z");
   await expect(exposure).toHaveValue("1.05");
 
-  await addFiles(page, ["one.png", "two.png", "three.png"]);
-  await expectMatrix(page, 4, 3);
-  await page.getByRole("button", { name: "Remove two.png" }).click();
-  await expectMatrix(page, 3, 3);
-  await page.getByRole("button", { name: "Remove photo.png" }).click();
-  await expectMatrix(page, 2, 3);
+  const edited = await downloadPng(page, async () => {
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    await page.getByRole("button", { name: "Download image" }).click();
+  });
+  expect(edited.data.equals(beforeEdit.data)).toBe(false);
 
-  await page.setViewportSize({ width: 700, height: 760 });
-  const scroll = page.locator(".batch-scroll");
-  await scroll.evaluate((element) => (element.scrollLeft = 400));
-  await expectMatrix(page, 2, 3);
-  const sticky = await page.locator(".pipeline-table tbody th").first().boundingBox();
-  const scrollBox = await scroll.boundingBox();
-  expect(Math.abs(sticky!.x - scrollBox!.x)).toBeLessThan(1);
-  await page.setViewportSize({ width: 1440, height: 900 });
+  // Direct export of selected branch from Tree inspector matches source dimensions.
+  await satFirstCard.click();
+  const treeExport = await downloadPng(page, () =>
+    page.getByRole("button", { name: "Export selected" }).click(),
+  );
+  const sourceDimensions = await page.locator(".tree-node-card.source img").first().evaluate(
+    (image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight],
+  );
+  expect([treeExport.width, treeExport.height]).toEqual(sourceDimensions);
 
-  await page.getByRole("button", { name: "Remove one.png" }).click();
-  await expectMatrix(page, 1, 3);
-  await page.getByRole("button", { name: "Remove three.png" }).click();
-  await expectMatrix(page, 0, 3);
-  for (const effect of ["Exposure", "Contrast", "Film grain"]) {
-    await page.getByRole("button", { name: `Delete ${effect}` }).click();
-  }
-  await expectMatrix(page, 0, 0);
-  await expect(page.locator(".pipeline-empty")).toBeVisible();
+  // Duplicate variation, delete branch, undo, hover X removal on effect & source nodes.
+  await page.getByRole("button", { name: "Duplicate variation" }).click();
+  await expect(page.locator(".tree-node-card.effect")).toHaveCount(10);
+  await page.getByRole("button", { name: "Delete branch" }).click();
+  await expect(page.locator(".tree-node-card.effect")).toHaveCount(8);
+  await page.getByRole("button", { name: "Undo (⌘Z)" }).click();
+  await expect(page.locator(".tree-node-card.effect")).toHaveCount(10);
+
+  // Hover X button is hidden until hover on both effect and source cards; removing Temperature splices Contrast cleanly.
+  const removeTempBtn = page.getByRole("button", { name: "Remove Temperature on first.png" });
+  await expect(removeTempBtn).toHaveCSS("opacity", "0");
+  await page.getByRole("button", { name: "Select Temperature on first.png" }).hover();
+  await expect(removeTempBtn).toHaveCSS("opacity", "1");
+  await removeTempBtn.click();
+  await expect(page.locator(".tree-node-card.effect")).toHaveCount(8);
+  await expect(page.getByRole("button", { name: "Select Contrast on first.png" })).toBeVisible();
+
+  await page.mouse.move(canvasBox.x + 10, canvasBox.y + 10);
+  const removeFirstBtn = page.getByRole("button", { name: "Remove first.png" });
+  await expect(removeFirstBtn).toHaveCSS("opacity", "0");
+  await page.getByRole("button", { name: "Select source first.png" }).hover();
+  await expect(removeFirstBtn).toHaveCSS("opacity", "1");
+  await removeFirstBtn.click();
+
+  await page.getByRole("button", { name: "Select source second.png" }).hover();
+  await page.getByRole("button", { name: "Remove second.png" }).click();
+  await expect(page.locator(".tree-empty")).toBeVisible();
+
   expect(pageErrors).toEqual([]);
 });
 

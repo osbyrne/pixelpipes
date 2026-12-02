@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
+  definitions,
+  effectGroups,
   processPixels,
   histogramBins,
   previewSize,
+  type Operation,
   type Step,
 } from "../../src/effects";
 const pixel = new Uint8ClampedArray([100, 120, 140, 255]);
@@ -84,5 +87,77 @@ describe("non-destructive pipeline", () => {
       const noise = (seed - Math.floor(seed) - 0.5) * 80 * 0.65;
       expect(result[i]).toBe(Math.min(255, Math.max(0, Math.round(128 + noise))));
     }
+  });
+
+  test("effectGroups are sorted alphabetically and cover every operation once", () => {
+    const categories = effectGroups.map((g) => g.category);
+    expect(categories).toEqual([...categories].sort((a, b) => a.localeCompare(b)));
+    const allOps = effectGroups.flatMap((g) => g.operations);
+    expect(new Set(allOps).size).toBe(allOps.length);
+    expect(allOps.length).toBe(Object.keys(definitions).length);
+    expect(allOps.length).toBeGreaterThanOrEqual(35);
+    for (const group of effectGroups) {
+      const names = group.operations.map((op) => definitions[op].name);
+      expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+    }
+  });
+
+  test("all 37 GIMP effects are deterministic, preserve alpha, modify pixels at initial value, and respect neutral", () => {
+    const width = 16;
+    const height = 16;
+    const image = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        // High-contrast color & luminance pattern so every filter has clear signal
+        const block = (x < 8) !== (y < 8);
+        image[i] = block ? 230 : 40 + x * 8;
+        image[i + 1] = block ? 90 + y * 6 : 190;
+        image[i + 2] = block ? 50 : 220 - y * 6;
+        image[i + 3] = (x + y) % 3 === 0 ? 0 : (x + y) % 3 === 1 ? 127 : 255;
+      }
+    }
+
+    for (const op of Object.keys(definitions) as Operation[]) {
+      const def = definitions[op];
+      const run1 = processPixels(image, width, height, [step(op, def.initial)]);
+      const run2 = processPixels(image, width, height, [step(op, def.initial)]);
+      expect(run1).toEqual(run2);
+      expect(run1).not.toEqual(image);
+      for (let i = 3; i < image.length; i += 4) {
+        expect(run1[i]).toBe(image[i]);
+      }
+      if (def.neutral !== null) {
+        const neutral = processPixels(image, width, height, [
+          step(op, def.neutral),
+        ]);
+        expect(neutral).toEqual(image);
+      }
+    }
+  });
+
+  test("invert, threshold, and pixelize produce exact expected outputs", () => {
+    const inverted = processPixels(pixel, 1, 1, [step("invert", 100)]);
+    expect([...inverted]).toEqual([155, 135, 115, 255]);
+
+    const thresh = processPixels(
+      new Uint8ClampedArray([20, 20, 20, 255, 220, 220, 220, 255]),
+      2,
+      1,
+      [step("threshold", 128)],
+    );
+    expect([...thresh]).toEqual([0, 0, 0, 255, 255, 255, 255, 255]);
+
+    const pix = processPixels(
+      new Uint8ClampedArray([
+        0, 0, 0, 255, 100, 100, 100, 255,
+        0, 0, 0, 255, 100, 100, 100, 255,
+      ]),
+      2,
+      2,
+      [step("pixelize", 2)],
+    );
+    expect([...pix.slice(0, 4)]).toEqual([50, 50, 50, 255]);
+    expect([...pix.slice(12, 16)]).toEqual([50, 50, 50, 255]);
   });
 });

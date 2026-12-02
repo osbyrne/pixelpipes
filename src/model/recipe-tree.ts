@@ -231,9 +231,9 @@ export function countBranchesThroughNode(
 
 export function formatStepValue(step: Step): string {
   if (!step.enabled) return "Bypassed";
-  const unit = definitions[step.type].unit;
-  const prefix = step.value > 0 ? "+" : "";
-  return `${prefix}${step.value}${unit ? ` ${unit}` : ""}`;
+  const def = definitions[step.type];
+  const prefix = def.min < 0 && step.value > 0 ? "+" : "";
+  return `${prefix}${step.value}${def.unit ? ` ${def.unit}` : ""}`;
 }
 
 export function getBranchLabel(
