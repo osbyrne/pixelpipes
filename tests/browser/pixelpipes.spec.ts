@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { PNG } from "pngjs";
 import {
   dispatchFileDrag,
   downloadPng,
@@ -348,6 +349,305 @@ test("Liquid Glass surfaces refract in Chromium and respond to Liquid UI setting
   await expect(page.locator("html")).toHaveAttribute("data-liquid", "on");
   await expect(page.locator("html")).toHaveCSS("--glass-blur", "8px");
   await expect(page.locator("html")).toHaveCSS("--glass-opacity", "58%");
+
+  expect(pageErrors).toEqual([]);
+});
+
+test("Persists imported images, edits, and full-res export across hard reloads and new tabs", async ({ page, context }) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.goto("/");
+
+  // Import two distinct images (standard + transparent alpha) and wait for persistence.
+  await page.locator('input[type="file"]').setInputFiles([
+    { name: "portrait.png", mimeType: "image/png", buffer: samplePngFixture(48, 64) },
+    { name: "alpha.png", mimeType: "image/png", buffer: transparentPngFixture() },
+  ]);
+  await expect(page.locator(".tree-node-card.source")).toHaveCount(2);
+
+  // Build a branched effect tree and tune parameters.
+  await page.getByRole("button", { name: "Select source portrait.png" }).hover();
+  await page.getByRole("button", { name: "Add effect after portrait.png on portrait.png" }).click();
+  await pickEffectFromPopover(page, "Exposure");
+  await page.getByRole("slider", { name: "Exposure amount" }).fill("0.75");
+
+  await page.getByRole("button", { name: "Select Exposure on portrait.png" }).hover();
+  await page.getByRole("button", { name: "Add effect after Exposure on portrait.png" }).click();
+  await pickEffectFromPopover(page, "Contrast");
+  await page.getByRole("slider", { name: "Contrast amount" }).fill("24");
+  await expect(page.locator(".tree-node-card.effect img")).toHaveCount(4);
+
+  const exportBeforeReload = await downloadPng(page, () =>
+    page.getByRole("button", { name: "Export selected" }).click(),
+  );
+
+  // Hard reload (bypassing browser HTTP cache via CDP Page.reload with ignoreCache: true).
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Page.reload", { ignoreCache: true });
+
+  // Both images, exact aspect dimensions, effect cards, and tuned values are restored.
+  await expect(page.locator(".tree-node-card.source")).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Select source portrait.png" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Select source alpha.png" })).toBeVisible();
+  await expect(page.locator(".tree-node-card.effect")).toHaveCount(4);
+  await expect(page.locator(".tree-node-card.effect img")).toHaveCount(4);
+
+  await page.getByRole("button", { name: "Select Exposure on portrait.png" }).click();
+  await expect(page.getByRole("slider", { name: "Exposure amount" })).toHaveValue("0.75");
+  await page.getByRole("button", { name: "Select Contrast on portrait.png" }).click();
+  await expect(page.getByRole("slider", { name: "Contrast amount" })).toHaveValue("24");
+
+  // Full-resolution export after hard reload matches pixel-for-pixel.
+  const exportAfterHardReload = await downloadPng(page, () =>
+    page.getByRole("button", { name: "Export selected" }).click(),
+  );
+  expect([exportAfterHardReload.width, exportAfterHardReload.height]).toEqual([
+    exportBeforeReload.width,
+    exportBeforeReload.height,
+  ]);
+  expect(exportAfterHardReload.data.equals(exportBeforeReload.data)).toBe(true);
+
+  // Remove portrait.png, then close the tab and open a brand-new tab (simulating restart).
+  await page.getByRole("button", { name: "Select source portrait.png" }).hover();
+  await page.getByRole("button", { name: "Remove portrait.png" }).click();
+  await expect(page.locator(".tree-node-card.source")).toHaveCount(1);
+
+  await page.close();
+  const restartedPage = await context.newPage();
+  restartedPage.on("pageerror", (error) => pageErrors.push(error.message));
+  await restartedPage.goto("/");
+
+  // Only alpha.png remains, and its transparent pixels survive full-resolution export.
+  await expect(restartedPage.locator(".tree-node-card.source")).toHaveCount(1);
+  await expect(restartedPage.getByRole("button", { name: "Select source alpha.png" })).toBeVisible();
+  await expect(restartedPage.locator(".tree-node-card.effect img")).toHaveCount(2);
+
+  await restartedPage.getByRole("button", { name: "Select Contrast on alpha.png" }).click();
+  const alphaExport = await downloadPng(restartedPage, () =>
+    restartedPage.getByRole("button", { name: "Export selected" }).click(),
+  );
+  expect([alphaExport.width, alphaExport.height]).toEqual([2, 1]);
+  expect([alphaExport.data[3], alphaExport.data[7]]).toEqual([0, 127]);
+
+  expect(pageErrors).toEqual([]);
+});
+
+test("Saves, loads, exports, edits, and deletes pipelines as JSON in browser storage", async ({ page, context }) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.goto("/");
+
+  await addFiles(page, ["studio.png"]);
+  await expect(page.locator(".tree-node-card.source")).toHaveCount(1);
+
+  // Create pipeline #1: Exposure -> Temperature.
+  await page.getByRole("button", { name: "Select source studio.png" }).hover();
+  await page.getByRole("button", { name: "Add effect after studio.png on studio.png" }).click();
+  await pickEffectFromPopover(page, "Exposure");
+  await page.getByRole("slider", { name: "Exposure amount" }).fill("0.6");
+
+  await page.getByRole("button", { name: "Select Exposure on studio.png" }).hover();
+  await page.getByRole("button", { name: "Add effect after Exposure on studio.png" }).click();
+  await pickEffectFromPopover(page, "Temperature");
+  await page.getByRole("slider", { name: "Temperature amount" }).fill("30");
+
+  // Save pipeline #1 to browser storage as JSON.
+  await page.getByRole("button", { name: "Pipelines" }).click();
+  await expect(page.getByRole("dialog", { name: "Pipelines." })).toBeVisible();
+  await page.getByLabel("Pipeline name").fill("Warm Look");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator('[data-saved-pipeline="Warm Look"]')).toBeVisible();
+
+  // Verify stored payload in localStorage is valid JSON containing the pipeline.
+  const storedJson = await page.evaluate(() =>
+    localStorage.getItem("pixelpipes-saved-pipelines-v1"),
+  );
+  expect(storedJson).not.toBeNull();
+  const storedList = JSON.parse(storedJson!);
+  expect(storedList).toHaveLength(1);
+  expect(storedList[0].name).toBe("Warm Look");
+  expect(storedList[0].document.nodes).toHaveLength(2);
+
+  // Download pipeline JSON and verify valid RecipeDocument JSON.
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export JSON" }).click();
+  const jsonDownload = await downloadPromise;
+  expect(jsonDownload.suggestedFilename()).toBe("warm-look-pipeline.json");
+  const jsonStream = await jsonDownload.createReadStream();
+  const jsonChunks: Buffer[] = [];
+  for await (const chunk of jsonStream!) jsonChunks.push(Buffer.from(chunk));
+  const exportedJsonText = Buffer.concat(jsonChunks).toString("utf8");
+  const exportedDoc = JSON.parse(exportedJsonText);
+  expect(exportedDoc.version).toBe(2);
+  expect(exportedDoc.name).toBe("Warm Look");
+  expect(exportedDoc.nodes).toHaveLength(2);
+
+  await page.getByRole("button", { name: "Close dialog" }).click();
+
+  // Build pipeline #2: delete Exposure branch, add Saturation, and save as "Muted".
+  await page.getByRole("button", { name: "Select Exposure on studio.png" }).click();
+  await page.getByRole("button", { name: "Delete branch" }).click();
+  await expect(page.locator(".tree-node-card.effect")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Select source studio.png" }).hover();
+  await page.getByRole("button", { name: "Add effect after studio.png on studio.png" }).click();
+  await pickEffectFromPopover(page, "Saturation");
+  await page.getByRole("slider", { name: "Saturation amount" }).fill("-55");
+
+  await page.getByRole("button", { name: "Pipelines" }).click();
+  await page.getByLabel("Pipeline name").fill("Muted");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator('[data-saved-pipeline="Muted"]')).toBeVisible();
+  await expect(page.locator('[data-saved-pipeline="Warm Look"]')).toBeVisible();
+
+  // Hard reload and verify both saved pipelines AND current workspace survive.
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Page.reload", { ignoreCache: true });
+
+  await expect(page.locator(".tree-node-card.source")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Select Saturation on studio.png" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Pipelines" }).click();
+  await expect(page.locator('[data-saved-pipeline="Warm Look"]')).toBeVisible();
+  await expect(page.locator('[data-saved-pipeline="Muted"]')).toBeVisible();
+
+  // Load "Warm Look" from browser storage onto the current image.
+  await page.getByRole("button", { name: "Load pipeline Warm Look" }).click();
+  await expect(page.getByRole("button", { name: "Select Exposure on studio.png" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Select Temperature on studio.png" })).toBeVisible();
+  await expect(page.locator(".tree-node-card.effect img")).toHaveCount(2);
+
+  // Loading a saved pipeline is undoable back to "Muted".
+  await page.getByRole("button", { name: "Undo (⌘Z)" }).click();
+  await expect(page.getByRole("button", { name: "Select Saturation on studio.png" })).toBeVisible();
+
+  // Test loading via raw JSON editor and deleting a saved pipeline.
+  await page.getByRole("button", { name: "Pipelines" }).click();
+  await page.getByRole("button", { name: "Edit JSON" }).click();
+  const customJson = JSON.stringify({
+    version: 2,
+    name: "Imported JSON Look",
+    nodes: [
+      {
+        id: "json-node-1",
+        parentId: "root",
+        step: {
+          id: "json-step-1",
+          type: "contrast",
+          name: "Contrast",
+          enabled: true,
+          value: 42,
+        },
+      },
+    ],
+  });
+  await page.getByLabel("Pipeline JSON").fill(customJson);
+  await page.getByRole("button", { name: "Load JSON" }).click();
+  await expect(page.getByRole("button", { name: "Select Contrast on studio.png" })).toBeVisible();
+  await expect(page.getByRole("slider", { name: "Contrast amount" })).toHaveValue("42");
+
+  // Delete "Muted" from browser storage and confirm deletion persists across reload.
+  await page.getByRole("button", { name: "Pipelines" }).click();
+  await page.getByRole("button", { name: "Delete pipeline Muted" }).click();
+  await expect(page.locator('[data-saved-pipeline="Muted"]')).toHaveCount(0);
+  await expect(page.locator('[data-saved-pipeline="Warm Look"]')).toHaveCount(1);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Pipelines" }).click();
+  await expect(page.locator('[data-saved-pipeline="Muted"]')).toHaveCount(0);
+  await expect(page.locator('[data-saved-pipeline="Warm Look"]')).toHaveCount(1);
+
+  expect(pageErrors).toEqual([]);
+});
+
+test("Exposes PWA manifest, icons, service worker offline boot, and install UI", async ({ page, context }) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.goto("/");
+
+  // Manifest and Apple touch icon links are attached in <head>.
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
+    "href",
+    "/manifest.webmanifest",
+  );
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute(
+    "href",
+    "/apple-touch-icon.png",
+  );
+
+  // Manifest JSON is valid and all referenced icons resolve with matching PNG dimensions.
+  const manifestRes = await page.request.get("/manifest.webmanifest");
+  expect(manifestRes.status()).toBe(200);
+  const manifest = await manifestRes.json();
+  expect(manifest.name).toBe("Pixelpipes");
+  expect(manifest.display).toBe("standalone");
+  expect(manifest.start_url).toBe("/");
+  expect(Array.isArray(manifest.icons)).toBe(true);
+  expect(manifest.icons.length).toBeGreaterThanOrEqual(4);
+  expect(Array.isArray(manifest.file_handlers)).toBe(true);
+
+  for (const icon of manifest.icons as { src: string; sizes: string }[]) {
+    const res = await page.request.get(icon.src);
+    expect(res.status()).toBe(200);
+    const png = PNG.sync.read(await res.body());
+    expect(`${png.width}x${png.height}`).toBe(icon.sizes);
+  }
+  const appleIconRes = await page.request.get("/apple-touch-icon.png");
+  expect(appleIconRes.status()).toBe(200);
+  const applePng = PNG.sync.read(await appleIconRes.body());
+  expect([applePng.width, applePng.height]).toEqual([180, 180]);
+
+  // Service worker registers and becomes active.
+  const swScriptUrl = await page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.ready;
+    return reg.active?.scriptURL ?? "";
+  });
+  expect(swScriptUrl).toMatch(/\/sw\.js$/);
+
+  // Help dialog surfaces install guidance when beforeinstallprompt has not fired.
+  await page.getByRole("button", { name: "Help and shortcuts" }).click();
+  await expect(page.getByRole("dialog", { name: "Find your flow." })).toBeVisible();
+  await page.getByRole("button", { name: "Install", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Install app." })).toBeVisible();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+
+  // Synthetic beforeinstallprompt reveals the Header Install button and invokes prompt().
+  await page.evaluate(() => {
+    const w = window as Window & { __installPrompted?: boolean };
+    w.__installPrompted = false;
+    const evt = Object.assign(new Event("beforeinstallprompt"), {
+      platforms: ["web"],
+      prompt: async () => {
+        w.__installPrompted = true;
+      },
+      userChoice: Promise.resolve({ outcome: "accepted", platform: "web" }),
+    });
+    window.dispatchEvent(evt);
+  });
+
+  const headerInstall = page.locator("header").getByRole("button", { name: "Install" });
+  await expect(headerInstall).toBeVisible();
+  await headerInstall.click();
+
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as Window & { __installPrompted?: boolean }).__installPrompted),
+    )
+    .toBe(true);
+
+  await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
+  await expect(headerInstall).toHaveCount(0);
+  await expect(page.getByText("Pixelpipes installed.")).toBeVisible();
+
+  // Reloading while offline boots cleanly from the service worker precache.
+  await context.setOffline(true);
+  try {
+    await page.reload();
+    await expect(page.locator(".tree-empty")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Pipelines" })).toBeVisible();
+  } finally {
+    await context.setOffline(false);
+  }
 
   expect(pageErrors).toEqual([]);
 });

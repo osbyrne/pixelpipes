@@ -30,6 +30,11 @@ const paths: Record<string, string> = {
   help: "M9 8a3 3 0 1 1 5 2c-2 1-2 2-2 4m0 3h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0",
   trash: "M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7",
   download: "M12 3v12m-4-4 4 4 4-4M4 17v4h16v-4",
+  install:
+    "M21 14v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6m5-2v9m-3-3 3 3 3-3M9 22h6",
+  upload: "M12 15V3m-4 4 4-4 4 4M4 17v4h16v-4",
+  save: "M5 3h11l3 3v15H5V3Zm3 0v6h7V3M8 21v-7h8v7",
+  code: "m8 8-4 4 4 4m8-8 4 4-4 4m-5 2 2-12",
   search: "M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
   refresh: "M20 7a9 9 0 1 0 1 8M20 2v5h-5",
   up: "m6 15 6-6 6 6",

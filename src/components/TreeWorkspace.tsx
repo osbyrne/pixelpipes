@@ -292,27 +292,38 @@ export function TreeWorkspace() {
         <Show
           when={e.images().length}
           fallback={
-            <div class="tree-empty relative z-10 flex min-h-full flex-col items-center justify-center p-8 text-center">
-              <span class="grid size-15 place-items-center rounded-[20px] border border-border bg-surface-raised text-foreground-soft shadow-[0_8px_24px_-8px_rgb(0_0_0/0.08)] liquid:glass-card">
-                <Icon name="layers" size={28} />
-              </span>
-              <h1 class="mt-5 mb-2 max-w-[460px] font-sans text-[clamp(22px,3vw,30px)] font-semibold tracking-[-0.03em] text-foreground">
-                One effect tree across every image.
-              </h1>
-              <p class="mt-0 mb-6 max-w-[420px] leading-relaxed text-foreground-soft">
-                Import images onto the canvas, then hover any image or pipe to
-                insert effects or spawn new branches.
-              </p>
-              <LiquidAction>
-                <button
-                  type="button"
-                  class="relative z-10 inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-transparent px-5 text-[13px] font-medium whitespace-nowrap text-foreground transition-transform duration-150 ease-spring active:scale-[0.97]"
-                  onClick={e.openImport}
-                >
-                  <Icon name="plus" size={16} /> Import images
-                </button>
-              </LiquidAction>
-            </div>
+            <Show
+              when={!e.restoringImages()}
+              fallback={
+                <div class="tree-restoring relative z-10 flex min-h-full flex-col items-center justify-center p-8 text-center">
+                  <span class="rounded-full border border-border bg-background/90 px-4 py-2 text-[12px] text-foreground-soft liquid:glass-pill">
+                    Restoring workspace…
+                  </span>
+                </div>
+              }
+            >
+              <div class="tree-empty relative z-10 flex min-h-full flex-col items-center justify-center p-8 text-center">
+                <span class="grid size-15 place-items-center rounded-[20px] border border-border bg-surface-raised text-foreground-soft shadow-[0_8px_24px_-8px_rgb(0_0_0/0.08)] liquid:glass-card">
+                  <Icon name="layers" size={28} />
+                </span>
+                <h1 class="mt-5 mb-2 max-w-[460px] font-sans text-[clamp(22px,3vw,30px)] font-semibold tracking-[-0.03em] text-foreground">
+                  One effect tree across every image.
+                </h1>
+                <p class="mt-0 mb-6 max-w-[420px] leading-relaxed text-foreground-soft">
+                  Import images onto the canvas, then hover any image or pipe to
+                  insert effects or spawn new branches.
+                </p>
+                <LiquidAction>
+                  <button
+                    type="button"
+                    class="relative z-10 inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-transparent px-5 text-[13px] font-medium whitespace-nowrap text-foreground transition-transform duration-150 ease-spring active:scale-[0.97]"
+                    onClick={e.openImport}
+                  >
+                    <Icon name="plus" size={16} /> Import images
+                  </button>
+                </LiquidAction>
+              </div>
+            </Show>
           }
         >
           <div

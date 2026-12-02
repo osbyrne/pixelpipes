@@ -214,7 +214,7 @@ export function createRenderer(options: RendererOptions = {}) {
     for (const key of stageKeys) releaseKey(key);
   };
 
-  const importBlob = (blob: Blob, filename: string) =>
+  const importBlob = (blob: Blob, filename: string, assetId?: string) =>
     Effect.runPromise(
       Effect.tryPromise({
         try: async () => {
@@ -237,7 +237,7 @@ export function createRenderer(options: RendererOptions = {}) {
             pixels.height,
           );
           if (disposed) throw new Error("Renderer disposed");
-          const id = crypto.randomUUID();
+          const id = assetId && assetId.length > 0 ? assetId : crypto.randomUUID();
           const asset: RendererAsset = {
             id,
             filename,
@@ -403,6 +403,7 @@ export function createRenderer(options: RendererOptions = {}) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    importBlob,
     importFile,
     importFiles(files: readonly File[]) {
       return files.reduce<Promise<RendererAsset[]>>(

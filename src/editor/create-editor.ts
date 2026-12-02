@@ -21,21 +21,40 @@ import {
   addChildEffect,
   deleteBranch,
   duplicateVariation,
-  emptyRecipeDocument,
   getLeaves,
   insertEffectBetween,
-  migrateLegacyLinearProject,
   removeStepSplice,
   renderSignature,
   resolveBranchForNode,
   resolvePath,
   updateEffect,
-  validateRecipeDocument,
   type RecipeDocument,
   type RecipeNode,
 } from "../model/recipe-tree";
+import {
+  createImageStore,
+  deleteSavedPipelineFromStorage,
+  loadActivePipeline,
+  loadSavedPipelines,
+  loadSessionState,
+  parsePipelineJson,
+  saveActivePipeline,
+  savePipelineToStorage,
+  saveSessionState,
+  serializePipelineJson,
+  type SavedPipeline,
+} from "../storage";
 
-export type EditorModal = "add" | "export" | "help" | "settings" | null;
+import { pwa } from "../lib/pwa";
+
+export type EditorModal =
+  | "add"
+  | "export"
+  | "pipelines"
+  | "help"
+  | "settings"
+  | "install"
+  | null;
 
 export type LoadedImage = {
   id: string;
@@ -54,27 +73,19 @@ export type NodeRenderInfo = {
   errorMessage?: string;
 };
 
-const STORAGE_KEY = "pixelpipes-project-v2";
-const LEGACY_STORAGE_KEY = "pixelpipes-project-v1";
 const HISTORY_LIMIT = 50;
 
-function loadDocument(): RecipeDocument {
-  if (typeof localStorage === "undefined") return emptyRecipeDocument();
-  try {
-    const rawV2 = localStorage.getItem(STORAGE_KEY);
-    if (rawV2) {
-      const parsed = validateRecipeDocument(JSON.parse(rawV2));
-      if (parsed) return parsed;
-    }
-    const rawV1 = localStorage.getItem(LEGACY_STORAGE_KEY);
-    if (rawV1) {
-      const migrated = migrateLegacyLinearProject(JSON.parse(rawV1));
-      if (migrated) return migrated;
-    }
-  } catch {
-    // Fall back to empty recipe on corrupt storage.
+function initialSelection(
+  doc: RecipeDocument,
+  session: ReturnType<typeof loadSessionState>,
+): string | null {
+  if (session) {
+    const sel = session.selectedNodeId;
+    if (sel === null) return null;
+    if (sel === ROOT_NODE_ID) return session.hasImages ? ROOT_NODE_ID : null;
+    return doc.nodes.some((node) => node.id === sel) ? sel : null;
   }
-  return emptyRecipeDocument();
+  return doc.nodes.at(-1)?.id ?? null;
 }
 
 function imageFromAsset(asset: RendererAsset): LoadedImage {
@@ -95,12 +106,21 @@ function targetKey(imageId: string, leafId: string): string {
 }
 
 export function createEditor() {
-  const initialDoc = loadDocument();
+  const initialDoc = loadActivePipeline();
+  const initialSession = loadSessionState();
   const [document, setDocument] = createSignal<RecipeDocument>(initialDoc);
+  const [savedPipelines, setSavedPipelines] = createSignal<SavedPipeline[]>(
+    loadSavedPipelines(),
+  );
   const [images, setImages] = createSignal<LoadedImage[]>([]);
-  const [activeImageId, setActiveImageId] = createSignal<string>("");
+  const [restoringImages, setRestoringImages] = createSignal<boolean>(
+    initialSession?.hasImages === true && typeof indexedDB !== "undefined",
+  );
+  const [activeImageId, setActiveImageId] = createSignal<string>(
+    initialSession?.activeImageId ?? "",
+  );
   const [selectedNodeId, setSelectedNodeId] = createSignal<string | null>(
-    initialDoc.nodes.at(-1)?.id ?? null,
+    initialSelection(initialDoc, initialSession),
   );
   const [targetResults, setTargetResults] = createSignal<
     Record<string, TargetRenderResult>
@@ -117,8 +137,10 @@ export function createEditor() {
 
   const toaster = createToaster({ duration: 3500 });
   const renderer = createRenderer();
+  const imageStore = createImageStore();
   let revision = 0;
   let requestId = 0;
+  let nextImageOrder = 0;
   let disposed = false;
   let gestureActive = false;
   let renderTimer: ReturnType<typeof setTimeout> | undefined;
@@ -133,7 +155,11 @@ export function createEditor() {
   const persist = (next: RecipeDocument) =>
     Effect.runPromise(
       Effect.try({
-        try: () => localStorage.setItem(STORAGE_KEY, JSON.stringify(next)),
+        try: () => {
+          if (!saveActivePipeline(next)) {
+            throw new Error("Storage is unavailable");
+          }
+        },
         catch: () => new Error("Storage is unavailable"),
       }),
     ).catch(() => notify("Could not save to this browser."));
@@ -444,7 +470,95 @@ export function createEditor() {
     setSelectedNodeId(result.selectedId);
   };
 
-  // Image lifecycle
+  // Image lifecycle & local persistence
+  const persistSession = (
+    nextImages = images(),
+    nextActiveId = activeImageId(),
+    nextSelectedId = selectedNodeId(),
+  ) => {
+    saveSessionState({
+      activeImageId: nextActiveId,
+      selectedNodeId: nextSelectedId,
+      hasImages: nextImages.length > 0,
+      imageIds: nextImages.map((img) => img.id),
+    });
+  };
+
+  createEffect(
+    () =>
+      [restoringImages(), images(), activeImageId(), selectedNodeId()] as const,
+    ([restoring, currentImages, currentActiveId, currentSelectedId]) => {
+      if (restoring) return;
+      persistSession(currentImages, currentActiveId, currentSelectedId);
+    },
+  );
+
+  const restoreSavedImages = () => {
+    if (typeof indexedDB === "undefined") {
+      setRestoringImages(false);
+      return;
+    }
+    const allowedIds =
+      initialSession?.imageIds !== undefined
+        ? new Set(initialSession.imageIds)
+        : null;
+    importQueue = importQueue.then(async () => {
+      try {
+        const stored = await imageStore.loadImages();
+        if (disposed) return;
+        const activeRecords = stored.filter((record) => {
+          if (allowedIds && !allowedIds.has(record.id)) {
+            void imageStore.deleteImage(record.id).catch(() => {});
+            return false;
+          }
+          return true;
+        });
+        if (!activeRecords.length) {
+          if (selectedNodeId() === ROOT_NODE_ID) setSelectedNodeId(null);
+          return;
+        }
+        const restored: LoadedImage[] = [];
+        for (const record of activeRecords) {
+          if (disposed) return;
+          nextImageOrder = Math.max(nextImageOrder, record.order + 1);
+          try {
+            const blob = new Blob([record.data], {
+              type: record.type || "image/png",
+            });
+            const asset = await renderer.importBlob(
+              blob,
+              record.filename,
+              record.id,
+            );
+            if (disposed) {
+              renderer.removeAsset(asset.id);
+              return;
+            }
+            restored.push(imageFromAsset(asset));
+          } catch {
+            void imageStore.deleteImage(record.id).catch(() => {});
+          }
+        }
+        if (disposed) return;
+        if (restored.length > 0) {
+          setImages((current) => [...restored, ...current]);
+          const wanted = activeImageId();
+          if (!restored.some((img) => img.id === wanted)) {
+            setActiveImageId(restored[0].id);
+          }
+        } else if (selectedNodeId() === ROOT_NODE_ID) {
+          setSelectedNodeId(null);
+        }
+      } catch {
+        // IndexedDB unavailable — continue gracefully without persisted images.
+      } finally {
+        if (!disposed) setRestoringImages(false);
+      }
+    });
+  };
+
+  restoreSavedImages();
+
   const importAsset = async (load: () => Promise<RendererAsset>) => {
     try {
       const asset = await load();
@@ -452,8 +566,24 @@ export function createEditor() {
         renderer.removeAsset(asset.id);
         return;
       }
-      setImages((list) => [...list, imageFromAsset(asset)]);
+      const order = nextImageOrder++;
+      const nextImages = [...images(), imageFromAsset(asset)];
+      setImages(nextImages);
       setActiveImageId(asset.id);
+      persistSession(nextImages, asset.id, selectedNodeId());
+      try {
+        const data = await asset.blob.arrayBuffer();
+        if (disposed || !renderer.getAsset(asset.id)) return;
+        await imageStore.saveImageData({
+          id: asset.id,
+          filename: asset.filename,
+          type: asset.blob.type || "image/png",
+          data,
+          order,
+        });
+      } catch {
+        notify("Could not save image locally in this browser.");
+      }
     } catch (error) {
       notify(error instanceof Error ? error.message : "Could not open image.");
     }
@@ -489,10 +619,92 @@ export function createEditor() {
       return next;
     });
     const remaining = images().filter((image) => image.id !== id);
+    const nextActiveId =
+      activeImageId() === id ? (remaining[0]?.id ?? "") : activeImageId();
+    const nextSelectedId =
+      remaining.length === 0 && selectedNodeId() === ROOT_NODE_ID
+        ? null
+        : selectedNodeId();
     setImages(remaining);
-    if (activeImageId() === id) {
-      setActiveImageId(remaining[0]?.id ?? "");
+    if (nextActiveId !== activeImageId()) setActiveImageId(nextActiveId);
+    if (nextSelectedId !== selectedNodeId()) setSelectedNodeId(nextSelectedId);
+    // Synchronously update session manifest before kicking off async IDB delete
+    // so an immediate tab close or reload never resurrects the deleted image.
+    persistSession(remaining, nextActiveId, nextSelectedId);
+    void imageStore.deleteImage(id).catch(() => {});
+  };
+
+  // Saved pipelines (browser storage as JSON + JSON import/export)
+  const openPipelinesDialog = () => {
+    setSavedPipelines(loadSavedPipelines());
+    setModal("pipelines");
+  };
+
+  const savePipeline = (name: string) => {
+    const current = document();
+    const result = savePipelineToStorage(name, current);
+    if (current.name !== result.entry.name) {
+      const renamed: RecipeDocument = { ...current, name: result.entry.name };
+      setDocument(renamed);
+      void persist(renamed);
     }
+    setSavedPipelines(result.list);
+    notify(
+      result.saved
+        ? `Saved pipeline “${result.entry.name}”.`
+        : "Could not save pipeline to this browser.",
+    );
+    return result;
+  };
+
+  const loadSavedPipeline = (id: string) => {
+    const entry = savedPipelines().find((item) => item.id === id);
+    if (!entry) return false;
+    const loaded = structuredClone(entry.document);
+    commit(loaded);
+    setSelectedNodeId(loaded.nodes.at(-1)?.id ?? null);
+    setModal(null);
+    notify(`Loaded pipeline “${entry.name}”.`);
+    return true;
+  };
+
+  const deleteSavedPipeline = (id: string) => {
+    const result = deleteSavedPipelineFromStorage(id);
+    setSavedPipelines(result.list);
+    notify(
+      result.saved
+        ? "Deleted saved pipeline."
+        : "Could not update saved pipelines in this browser.",
+    );
+  };
+
+  const exportPipelineJson = (doc: RecipeDocument = document()) => {
+    const json = serializePipelineJson(doc);
+    const blob = new Blob([json], { type: "application/json" });
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = globalThis.document.createElement("a");
+    anchor.href = objectUrl;
+    const slug = doc.name
+      .replace(/[^a-z0-9-]+/gi, "-")
+      .replace(/^-+|-+$/g, "")
+      .toLowerCase();
+    anchor.download = `${slug || "pixelpipes"}-pipeline.json`;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    notify("Pipeline JSON downloaded.");
+  };
+
+  const importPipelineJson = (raw: string) => {
+    const parsed = parsePipelineJson(raw);
+    if (!parsed) {
+      notify("Could not load pipeline: invalid JSON format.");
+      return false;
+    }
+    commit(parsed);
+    setSelectedNodeId(parsed.nodes.at(-1)?.id ?? null);
+    setModal(null);
+    notify(`Loaded pipeline “${parsed.name}”.`);
+    return true;
   };
 
   const bindFileInput = (element: HTMLInputElement) => {
@@ -570,6 +782,10 @@ export function createEditor() {
         description: "Add an effect",
         when: notInInput,
       }),
+      registerShortcut("mod+s", openPipelinesDialog, {
+        description: "Save or load pipeline",
+        when: notInInput,
+      }),
     ];
     if (isApple) {
       cleanups.push(
@@ -578,12 +794,43 @@ export function createEditor() {
       );
     }
 
+    cleanups.push(
+      pwa.onAppInstalled(() => {
+        if (modal() === "install") setModal(null);
+        notify("Pixelpipes installed.");
+      }),
+    );
+
+    if (typeof window !== "undefined") {
+      const launchQueue = (
+        window as Window & {
+          launchQueue?: {
+            setConsumer(
+              consumer: (launchParams: {
+                files?: ReadonlyArray<{ getFile(): Promise<File> }>;
+              }) => void | Promise<void>,
+            ): void;
+          };
+        }
+      ).launchQueue;
+      launchQueue?.setConsumer(async (launchParams) => {
+        if (!launchParams.files?.length || disposed) return;
+        const files = await Promise.all(
+          launchParams.files.map((handle) => handle.getFile()),
+        );
+        if (!disposed && files.length > 0) {
+          void importFiles(files);
+        }
+      });
+    }
+
     return () => {
       disposed = true;
       clearTimeout(renderTimer);
       for (const unregister of cleanups) unregister();
       toaster.dismiss();
       renderer.dispose();
+      imageStore.close();
     };
   });
 
@@ -595,9 +842,11 @@ export function createEditor() {
 
   return {
     document,
+    savedPipelines,
     nodeById,
     leaves,
     images,
+    restoringImages,
     activeImage,
     activeImageId,
     setActiveImageId,
@@ -628,6 +877,12 @@ export function createEditor() {
     exportFormat,
     setExportFormat,
     exportImage,
+    openPipelinesDialog,
+    savePipeline,
+    loadSavedPipeline,
+    deleteSavedPipeline,
+    exportPipelineJson,
+    importPipelineJson,
     modal,
     setModal,
     openAddDialog,
