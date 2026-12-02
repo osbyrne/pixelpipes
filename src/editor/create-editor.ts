@@ -7,10 +7,11 @@ import {
 import { Effect } from "effect";
 import { createToaster } from "@ui-sdk/solid/toast";
 import { registerShortcut } from "@ui-sdk/solid/shortcuts";
-import type { Operation, Step } from "../effects";
+import type { ExportStepConfig, Operation, Step } from "../effects";
 import {
   createRenderer,
   RendererError,
+  resolveExportFilename,
   stageKeys,
   type RendererAsset,
   type RenderStage,
@@ -21,15 +22,18 @@ import {
   addChildEffect,
   deleteBranch,
   duplicateVariation,
+  getExportNodes,
   getLeaves,
   insertEffectBetween,
   removeStepSplice,
   renderSignature,
   resolveBranchForNode,
+  resolveExportStepForNode,
   resolvePath,
   updateEffect,
   type RecipeDocument,
   type RecipeNode,
+  type StepPatch,
 } from "../model/recipe-tree";
 import {
   createImageStore,
@@ -46,6 +50,10 @@ import {
 } from "../storage";
 
 import { pwa } from "../lib/pwa";
+import {
+  extractPastedImageFiles,
+  isTextEditableElement,
+} from "../lib/clipboard";
 
 export type EditorModal =
   | "add"
@@ -70,6 +78,11 @@ export type LoadedImage = {
 export type NodeRenderInfo = {
   status: "ready" | "pending" | "error";
   url: string;
+  width?: number;
+  height?: number;
+  logicalWidth?: number;
+  logicalHeight?: number;
+  resolutionDpi?: number;
   errorMessage?: string;
 };
 
@@ -181,6 +194,12 @@ export function createEditor() {
     () => selectedNodeId() ?? leaves()[0]?.id ?? ROOT_NODE_ID,
   );
 
+  const exportNodes = createMemo<RecipeNode[]>(() => getExportNodes(document()));
+
+  const activeExportStep = createMemo<RecipeNode | null>(() =>
+    resolveExportStepForNode(document(), exportNodeId()),
+  );
+
   const exportSteps = createMemo<Step[]>(() => {
     const path = resolvePath(document(), exportNodeId());
     return path ? path.steps : [];
@@ -209,23 +228,47 @@ export function createEditor() {
     nodeId: string,
   ): NodeRenderInfo => {
     if (nodeId === ROOT_NODE_ID) {
-      return { status: "ready", url: image.url };
+      return {
+        status: "ready",
+        url: image.url,
+        width: image.previewWidth,
+        height: image.previewHeight,
+        logicalWidth: image.width,
+        logicalHeight: image.height,
+      };
     }
     const doc = document();
     const path = resolvePath(doc, nodeId);
     if (!path || path.steps.length === 0) {
-      return { status: "ready", url: image.url };
+      return {
+        status: "ready",
+        url: image.url,
+        width: image.previewWidth,
+        height: image.previewHeight,
+        logicalWidth: image.width,
+        logicalHeight: image.height,
+      };
     }
     const keys = stageKeys(
       image.sourceHash,
       path.steps,
       image.previewWidth,
       image.previewHeight,
+      image.width,
+      image.height,
     );
     const finalKey = keys[keys.length - 1];
     const cached = stagesByImage().get(image.id)?.get(finalKey);
     if (cached) {
-      return { status: "ready", url: cached.url };
+      return {
+        status: "ready",
+        url: cached.url,
+        width: cached.width,
+        height: cached.height,
+        logicalWidth: cached.logicalWidth,
+        logicalHeight: cached.logicalHeight,
+        resolutionDpi: cached.resolutionDpi,
+      };
     }
     // Check if a leaf covering this node errored.
     const branch = resolveBranchForNode(doc, nodeId);
@@ -448,7 +491,7 @@ export function createEditor() {
 
   const updateNode = (
     nodeId: string,
-    patch: Partial<Pick<Step, "enabled" | "value" | "color" | "alphaThreshold">>,
+    patch: StepPatch,
   ) => {
     if (nodeId === ROOT_NODE_ID) return;
     const next = updateEffect(document(), nodeId, patch);
@@ -718,42 +761,126 @@ export function createEditor() {
     setModal("add");
   };
 
-  // Export active image at full resolution using the target node's path.
+  const triggerBlobDownload = (blob: Blob, filename: string) => {
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = globalThis.document.createElement("a");
+    anchor.href = objectUrl;
+    anchor.download = filename;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  };
+
+  // Export active (or specified) image at full resolution using the target node's path & export config.
   const exportImage = async (
-    options: { nodeId?: string; format?: string; closeModal?: boolean } = {},
+    options: {
+      nodeId?: string;
+      imageId?: string;
+      format?: string;
+      exportConfig?: ExportStepConfig;
+      closeModal?: boolean;
+      silent?: boolean;
+    } = {},
   ) => {
-    const image = activeImage();
+    const image = options.imageId
+      ? images().find((img) => img.id === options.imageId)
+      : activeImage();
     if (!image) {
-      notify("Import an image to export.");
+      if (!options.silent) notify("Import an image to export.");
       return;
     }
+    const doc = document();
     const targetNode = options.nodeId ?? exportNodeId();
-    const path = resolvePath(document(), targetNode);
+    const path = resolvePath(doc, targetNode);
     const steps = path ? path.steps : [];
-    const format = options.format ?? exportFormat();
+    const stepConfig =
+      options.exportConfig ??
+      resolveExportStepForNode(doc, targetNode)?.step.exportConfig;
+    const format = stepConfig?.format ?? options.format ?? exportFormat();
     setExporting(true);
     try {
-      const blob = await renderer.exportAsset(image.id, steps, format);
-      const objectUrl = URL.createObjectURL(blob);
-      const anchor = globalThis.document.createElement("a");
-      anchor.href = objectUrl;
-      const slug = document()
-        .name.replace(/[^a-z0-9-]/gi, "-")
-        .toLowerCase();
-      anchor.download = `${slug || "pixelpipes"}.${format === "image/png" ? "png" : "jpg"}`;
-      anchor.click();
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-      if (options.closeModal !== false) setModal(null);
-      notify("Your image has been exported.");
-    } catch (error) {
-      notify(
-        error instanceof RendererError
-          ? error.message
-          : "Export failed. Try a smaller image.",
+      const result = await renderer.exportAssetWithDetails(
+        image.id,
+        steps,
+        format,
+        stepConfig,
       );
+      let filename: string;
+      if (stepConfig) {
+        filename = resolveExportFilename(stepConfig, {
+          sourceFilename: image.filename,
+          pipelineName: doc.name,
+          width: result.width,
+          height: result.height,
+        });
+      } else {
+        const slug = doc.name
+          .replace(/[^a-z0-9-]/gi, "-")
+          .toLowerCase();
+        const ext =
+          format === "image/jpeg"
+            ? "jpg"
+            : format === "image/webp"
+              ? "webp"
+              : "png";
+        filename = `${slug || "pixelpipes"}.${ext}`;
+      }
+      triggerBlobDownload(result.blob, filename);
+      if (options.closeModal !== false) setModal(null);
+      if (!options.silent) notify(`Exported ${filename}.`);
+    } catch (error) {
+      if (!options.silent) {
+        notify(
+          error instanceof RendererError
+            ? error.message
+            : "Export failed. Try a smaller image.",
+        );
+      }
     } finally {
       setExporting(false);
     }
+  };
+
+  const exportAllImages = async (nodeId = exportNodeId()) => {
+    const loaded = images();
+    if (!loaded.length) {
+      notify("Import an image to export.");
+      return;
+    }
+    for (const img of loaded) {
+      await exportImage({
+        nodeId,
+        imageId: img.id,
+        closeModal: false,
+        silent: true,
+      });
+    }
+    setModal(null);
+    notify(
+      loaded.length === 1
+        ? "Your image has been exported."
+        : `Exported ${loaded.length} images.`,
+    );
+  };
+
+  const exportAllExportNodes = async () => {
+    const loaded = images();
+    const nodes = exportNodes();
+    if (!loaded.length || !nodes.length) return;
+    let count = 0;
+    for (const img of loaded) {
+      for (const node of nodes) {
+        await exportImage({
+          nodeId: node.id,
+          imageId: img.id,
+          exportConfig: node.step.exportConfig,
+          closeModal: false,
+          silent: true,
+        });
+        count++;
+      }
+    }
+    setModal(null);
+    notify(`Exported ${count} ${count === 1 ? "file" : "files"}.`);
   };
 
   onSettled(() => {
@@ -802,6 +929,33 @@ export function createEditor() {
     );
 
     if (typeof window !== "undefined") {
+      const onPaste = (event: ClipboardEvent) => {
+        if (
+          disposed ||
+          isTextEditableElement(event.target) ||
+          isTextEditableElement(globalThis.document?.activeElement ?? null)
+        ) {
+          return;
+        }
+        const pasted = extractPastedImageFiles(
+          event.clipboardData,
+          images().map((img) => img.filename),
+        );
+        if (!pasted.length) return;
+        event.preventDefault();
+        void importFiles(pasted).then(() => {
+          if (!disposed) {
+            notify(
+              pasted.length === 1
+                ? `Pasted ${pasted[0].name}.`
+                : `Pasted ${pasted.length} images.`,
+            );
+          }
+        });
+      };
+      window.addEventListener("paste", onPaste);
+      cleanups.push(() => window.removeEventListener("paste", onPaste));
+
       const launchQueue = (
         window as Window & {
           launchQueue?: {
@@ -834,10 +988,16 @@ export function createEditor() {
     };
   });
 
+  const exportPreviewRender = createMemo(() => {
+    const image = activeImage();
+    if (!image) return undefined;
+    return getNodeRender(image, exportNodeId());
+  });
+
   const exportPreviewUrl = createMemo(() => {
     const image = activeImage();
     if (!image) return "";
-    return getNodeRender(image, exportNodeId()).url || image.url;
+    return exportPreviewRender()?.url || image.url;
   });
 
   return {
@@ -845,6 +1005,8 @@ export function createEditor() {
     savedPipelines,
     nodeById,
     leaves,
+    exportNodes,
+    activeExportStep,
     images,
     restoringImages,
     activeImage,
@@ -854,7 +1016,9 @@ export function createEditor() {
     selectedNode,
     selectNode,
     clearSelection,
+    exportNodeId,
     exportSteps,
+    exportPreviewRender,
     exportPreviewUrl,
     getNodeRender,
     busy,
@@ -877,6 +1041,8 @@ export function createEditor() {
     exportFormat,
     setExportFormat,
     exportImage,
+    exportAllImages,
+    exportAllExportNodes,
     openPipelinesDialog,
     savePipeline,
     loadSavedPipeline,

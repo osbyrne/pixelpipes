@@ -7,6 +7,8 @@ export type WorkerRequest =
       pixels: Uint8ClampedArray;
       width: number;
       height: number;
+      sourceWidth?: number;
+      sourceHeight?: number;
       steps: readonly Step[];
       imageId?: string;
       sourceHash?: string;
@@ -25,7 +27,17 @@ export type WorkerResponse = {
   pixels?: Uint8ClampedArray;
   width?: number;
   height?: number;
-  stages?: { key: string; hash: string; blob?: Blob }[];
+  resolutionDpi?: number;
+  stages?: {
+    key: string;
+    hash: string;
+    blob?: Blob;
+    width?: number;
+    height?: number;
+    logicalWidth?: number;
+    logicalHeight?: number;
+    resolutionDpi?: number;
+  }[];
   histogram?: number[][];
   error?: boolean;
 };

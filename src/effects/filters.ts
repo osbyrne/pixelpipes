@@ -172,3 +172,238 @@ export function sampleBilinear(
     src[i00 + 2] * w00 + src[i10 + 2] * w10 + src[i01 + 2] * w01 + src[i11 + 2] * w11,
   ];
 }
+
+function cubicKernel(x: number): number {
+  const ax = Math.abs(x);
+  if (ax >= 2) return 0;
+  if (ax < 1) return (1.5 * ax - 2.5) * ax * ax + 1;
+  return ((-0.5 * ax + 2.5) * ax - 4) * ax + 2;
+}
+
+function lanczos3Kernel(x: number): number {
+  const ax = Math.abs(x);
+  if (ax === 0) return 1;
+  if (ax >= 3) return 0;
+  const pix = Math.PI * ax;
+  return (Math.sin(pix) / pix) * (Math.sin(pix / 3) / (pix / 3));
+}
+
+function linearKernel(x: number): number {
+  const ax = Math.abs(x);
+  return ax < 1 ? 1 - ax : 0;
+}
+
+export function scaleImageRGBA(
+  src: Uint8ClampedArray,
+  srcW: number,
+  srcH: number,
+  dstW: number,
+  dstH: number,
+  interpolation: "none" | "linear" | "cubic" | "lanczos",
+): Uint8ClampedArray<ArrayBuffer> {
+  const outW = Math.max(1, Math.round(dstW));
+  const outH = Math.max(1, Math.round(dstH));
+  if (outW === srcW && outH === srcH) {
+    return new Uint8ClampedArray(src);
+  }
+  const out = new Uint8ClampedArray(outW * outH * 4);
+
+  if (interpolation === "none") {
+    for (let y = 0; y < outH; y++) {
+      const sy = Math.min(srcH - 1, Math.floor(((y + 0.5) * srcH) / outH));
+      for (let x = 0; x < outW; x++) {
+        const sx = Math.min(srcW - 1, Math.floor(((x + 0.5) * srcW) / outW));
+        const si = (sy * srcW + sx) * 4;
+        const di = (y * outW + x) * 4;
+        out[di] = src[si];
+        out[di + 1] = src[si + 1];
+        out[di + 2] = src[si + 2];
+        out[di + 3] = src[si + 3];
+      }
+    }
+    return out;
+  }
+
+  const kernel =
+    interpolation === "linear"
+      ? linearKernel
+      : interpolation === "lanczos"
+        ? lanczos3Kernel
+        : cubicKernel;
+  const baseRadius =
+    interpolation === "linear" ? 1 : interpolation === "lanczos" ? 3 : 2;
+
+  // Separable premultiplied RGBA pass: horizontal (srcW -> outW), then vertical (srcH -> outH).
+  const tmp = new Float32Array(outW * srcH * 4);
+  const scaleX = srcW / outW;
+  const supportX = scaleX > 1 ? baseRadius * scaleX : baseRadius;
+  const invScaleX = scaleX > 1 ? 1 / scaleX : 1;
+
+  for (let x = 0; x < outW; x++) {
+    const center = (x + 0.5) * scaleX - 0.5;
+    const left = Math.max(0, Math.floor(center - supportX));
+    const right = Math.min(srcW - 1, Math.ceil(center + supportX));
+    const count = right - left + 1;
+    const weights = new Float32Array(count);
+    let wSum = 0;
+    for (let i = 0; i < count; i++) {
+      const w = kernel((left + i - center) * invScaleX);
+      weights[i] = w;
+      wSum += w;
+    }
+    if (wSum === 0) {
+      weights[0] = 1;
+      wSum = 1;
+    }
+    const invSum = 1 / wSum;
+    for (let i = 0; i < count; i++) weights[i] *= invSum;
+
+    for (let y = 0; y < srcH; y++) {
+      let r = 0, g = 0, b = 0, a = 0;
+      const rowOffset = y * srcW;
+      for (let i = 0; i < count; i++) {
+        const w = weights[i];
+        const si = (rowOffset + left + i) * 4;
+        const alpha = src[si + 3] / 255;
+        r += src[si] * alpha * w;
+        g += src[si + 1] * alpha * w;
+        b += src[si + 2] * alpha * w;
+        a += alpha * w;
+      }
+      const ti = (y * outW + x) * 4;
+      tmp[ti] = r;
+      tmp[ti + 1] = g;
+      tmp[ti + 2] = b;
+      tmp[ti + 3] = a;
+    }
+  }
+
+  const scaleY = srcH / outH;
+  const supportY = scaleY > 1 ? baseRadius * scaleY : baseRadius;
+  const invScaleY = scaleY > 1 ? 1 / scaleY : 1;
+
+  for (let y = 0; y < outH; y++) {
+    const center = (y + 0.5) * scaleY - 0.5;
+    const top = Math.max(0, Math.floor(center - supportY));
+    const bottom = Math.min(srcH - 1, Math.ceil(center + supportY));
+    const count = bottom - top + 1;
+    const weights = new Float32Array(count);
+    let wSum = 0;
+    for (let i = 0; i < count; i++) {
+      const w = kernel((top + i - center) * invScaleY);
+      weights[i] = w;
+      wSum += w;
+    }
+    if (wSum === 0) {
+      weights[0] = 1;
+      wSum = 1;
+    }
+    const invSum = 1 / wSum;
+    for (let i = 0; i < count; i++) weights[i] *= invSum;
+
+    for (let x = 0; x < outW; x++) {
+      let r = 0, g = 0, b = 0, a = 0;
+      for (let i = 0; i < count; i++) {
+        const w = weights[i];
+        const ti = ((top + i) * outW + x) * 4;
+        r += tmp[ti] * w;
+        g += tmp[ti + 1] * w;
+        b += tmp[ti + 2] * w;
+        a += tmp[ti + 3] * w;
+      }
+      const di = (y * outW + x) * 4;
+      const clampedA = a < 0 ? 0 : a > 1 ? 1 : a;
+      if (clampedA <= 1e-6) {
+        out[di] = 0;
+        out[di + 1] = 0;
+        out[di + 2] = 0;
+        out[di + 3] = 0;
+      } else {
+        out[di] = Math.round(r / clampedA);
+        out[di + 1] = Math.round(g / clampedA);
+        out[di + 2] = Math.round(b / clampedA);
+        out[di + 3] = Math.round(clampedA * 255);
+      }
+    }
+  }
+
+  return out;
+}
+
+export function cropToContentRGBA(
+  src: Uint8ClampedArray,
+  width: number,
+  height: number,
+  mode: "auto" | "alpha" | "color",
+  padding: number,
+): { data: Uint8ClampedArray<ArrayBuffer>; width: number; height: number } {
+  if (width <= 0 || height <= 0) {
+    return { data: new Uint8ClampedArray(src), width, height };
+  }
+
+  const cornerIndices = [
+    0,
+    (width - 1) * 4,
+    (height - 1) * width * 4,
+    ((height - 1) * width + (width - 1)) * 4,
+  ];
+  const transparentCorners = cornerIndices.filter((idx) => src[idx + 3] === 0).length;
+  const trimAlpha =
+    mode === "alpha" || (mode === "auto" && transparentCorners > 0);
+
+  const bgR = src[0];
+  const bgG = src[1];
+  const bgB = src[2];
+  const bgA = src[3];
+
+  const isContent = (idx: number): boolean => {
+    if (trimAlpha) return src[idx + 3] > 0;
+    return (
+      Math.abs(src[idx] - bgR) > 1 ||
+      Math.abs(src[idx + 1] - bgG) > 1 ||
+      Math.abs(src[idx + 2] - bgB) > 1 ||
+      Math.abs(src[idx + 3] - bgA) > 1
+    );
+  };
+
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const idx = (y * width + x) * 4;
+      if (isContent(idx)) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+
+  if (maxX < minX || maxY < minY) {
+    return { data: new Uint8ClampedArray(src), width, height };
+  }
+
+  const pad = Math.max(0, Math.round(padding));
+  const x0 = Math.max(0, minX - pad);
+  const y0 = Math.max(0, minY - pad);
+  const x1 = Math.min(width - 1, maxX + pad);
+  const y1 = Math.min(height - 1, maxY + pad);
+  const outW = x1 - x0 + 1;
+  const outH = y1 - y0 + 1;
+
+  if (outW === width && outH === height) {
+    return { data: new Uint8ClampedArray(src), width, height };
+  }
+
+  const out = new Uint8ClampedArray(outW * outH * 4);
+  for (let y = 0; y < outH; y++) {
+    const srcStart = ((y0 + y) * width + x0) * 4;
+    const dstStart = y * outW * 4;
+    out.set(src.subarray(srcStart, srcStart + outW * 4), dstStart);
+  }
+  return { data: out, width: outW, height: outH };
+}

@@ -1,6 +1,9 @@
 import {
+  DEFAULT_EXPORT_CONFIG,
+  createDefaultExportConfig,
   definitions,
   isValidStep,
+  stepExtraKey,
   type Operation,
   type Step,
 } from "../effects";
@@ -234,6 +237,45 @@ export function formatStepValue(step: Step): string {
   if (step.type === "color_to_alpha") {
     return `${(step.color ?? "#ffffff").toUpperCase()} · ${step.value}% / ${step.alphaThreshold ?? 100}%`;
   }
+  if (step.type === "brightness_contrast") {
+    const b = step.brightness ?? 0;
+    const bp = b > 0 ? `+${b}` : `${b}`;
+    const cp = step.value > 0 ? `+${step.value}` : `${step.value}`;
+    return `B ${bp} · C ${cp}`;
+  }
+  if (step.type === "threshold") {
+    const ch = step.channel ?? "luma";
+    const hi = step.thresholdHigh ?? 255;
+    if (ch === "luma" && hi === 255) return `${step.value}`;
+    return `${ch} · ${step.value}–${hi}`;
+  }
+  if (step.type === "scale_image") {
+    const unit = step.resolutionUnit === "ppmm" ? "px/mm" : "ppi";
+    const res = step.resolution ?? 250;
+    const size =
+      step.lockAspect === false && step.targetHeight
+        ? `${step.value}×${step.targetHeight} px`
+        : `${step.value} px`;
+    return `${size} · ${res} ${unit}`;
+  }
+  if (step.type === "crop_to_content") {
+    const mode = step.cropMode ?? "auto";
+    return step.value > 0 ? `${mode} · +${step.value} px` : mode;
+  }
+  if (step.type === "export") {
+    const cfg = step.exportConfig ?? DEFAULT_EXPORT_CONFIG;
+    const fmt =
+      cfg.format === "image/jpeg"
+        ? "JPEG"
+        : cfg.format === "image/webp"
+          ? "WebP"
+          : "PNG";
+    const detail =
+      cfg.format === "image/png"
+        ? `L${cfg.compressionLevel}`
+        : `${cfg.quality}%`;
+    return `${fmt} · ${detail}`;
+  }
   const def = definitions[step.type];
   const prefix = def.min < 0 && step.value > 0 ? "+" : "";
   return `${prefix}${step.value}${def.unit ? ` ${def.unit}` : ""}`;
@@ -263,18 +305,79 @@ export function renderSignature(
       step.type,
       step.enabled,
       step.enabled ? step.value : 0,
-      ...(step.enabled && step.type === "color_to_alpha"
-        ? [step.color ?? "#ffffff", step.alphaThreshold ?? 100]
-        : []),
+      ...(step.enabled ? stepExtraKey(step) : []),
     ]),
   ]);
 }
 
-function createStep(type: Operation, stepId: string): Step {
+export function createStep(type: Operation, stepId: string): Step {
   const def = definitions[type];
-  return type === "color_to_alpha"
-    ? { id: stepId, type, name: def.name, value: def.initial, enabled: true, color: "#ffffff", alphaThreshold: 100 }
-    : { id: stepId, type, name: def.name, value: def.initial, enabled: true };
+  switch (type) {
+    case "color_to_alpha":
+      return {
+        id: stepId,
+        type,
+        name: def.name,
+        value: def.initial,
+        enabled: true,
+        color: "#ffffff",
+        alphaThreshold: 100,
+        blendMode: "replace",
+        opacity: 100,
+      };
+    case "brightness_contrast":
+      return {
+        id: stepId,
+        type,
+        name: def.name,
+        value: def.initial,
+        enabled: true,
+        brightness: 0,
+      };
+    case "threshold":
+      return {
+        id: stepId,
+        type,
+        name: def.name,
+        value: def.initial,
+        enabled: true,
+        thresholdHigh: 255,
+        channel: "luma",
+      };
+    case "scale_image":
+      return {
+        id: stepId,
+        type,
+        name: def.name,
+        value: def.initial,
+        enabled: true,
+        lockAspect: true,
+        interpolation: "cubic",
+        resolution: 250,
+        lockResolution: true,
+        resolutionUnit: "ppi",
+      };
+    case "crop_to_content":
+      return {
+        id: stepId,
+        type,
+        name: def.name,
+        value: def.initial,
+        enabled: true,
+        cropMode: "auto",
+      };
+    case "export":
+      return {
+        id: stepId,
+        type,
+        name: def.name,
+        value: def.initial,
+        enabled: true,
+        exportConfig: createDefaultExportConfig(),
+      };
+    default:
+      return { id: stepId, type, name: def.name, value: def.initial, enabled: true };
+  }
 }
 
 export function addChildEffect(
@@ -346,7 +449,7 @@ export function duplicateVariation(
   const copy: RecipeNode = {
     id: newNodeId,
     parentId: source.parentId,
-    step: { ...source.step, id: newStepId },
+    step: { ...structuredClone(source.step), id: newStepId },
   };
   const nextNodes = [...document.nodes];
   nextNodes.splice(index + 1, 0, copy);
@@ -356,10 +459,33 @@ export function duplicateVariation(
   };
 }
 
+export function getExportNodes(document: RecipeDocument): RecipeNode[] {
+  return document.nodes.filter(
+    (node) => node.step.type === "export" && node.step.enabled,
+  );
+}
+
+/** Finds the active export step config along `nodeId`'s path (checking `nodeId` and its ancestors). */
+export function resolveExportStepForNode(
+  document: RecipeDocument,
+  nodeId: string,
+): RecipeNode | null {
+  const path = resolvePath(document, nodeId);
+  if (!path) return null;
+  for (let i = path.nodes.length - 1; i >= 0; i--) {
+    if (path.nodes[i].step.type === "export" && path.nodes[i].step.enabled) {
+      return path.nodes[i];
+    }
+  }
+  return null;
+}
+
+export type StepPatch = Partial<Omit<Step, "id" | "type" | "name">>;
+
 export function updateEffect(
   document: RecipeDocument,
   nodeId: string,
-  patch: Partial<Pick<Step, "enabled" | "value" | "color" | "alphaThreshold">>,
+  patch: StepPatch,
 ): RecipeDocument {
   return {
     ...document,

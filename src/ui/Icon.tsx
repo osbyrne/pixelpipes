@@ -45,6 +45,7 @@ const paths: Record<string, string> = {
   wave: "M2 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0M2 17c2-4 4-4 6 0s4 4 6 0 4-4 6 0",
   sliders: "M4 6h16M4 12h16M4 18h16M8 4v4M15 10v4M10 16v4",
   wand: "m15 4 5 5L8 21l-5-5L15 4Zm-3 3 5 5M4 6h2M5 5v2M18 16h2M19 15v2",
+  crop: "M6 2v14a2 2 0 0 0 2 2h14M18 22V8a2 2 0 0 0-2-2H2",
 };
 
 export function Icon(props: { name: string; size?: number }) {

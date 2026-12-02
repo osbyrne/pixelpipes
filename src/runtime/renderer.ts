@@ -1,6 +1,9 @@
 import { Effect } from "effect";
-import { previewSize, type Step } from "../effects";
-import { exportImageBlob } from "./export";
+import { previewSize, type ExportStepConfig, type Step } from "../effects";
+import {
+  exportImageResult,
+  type ExportImageResult,
+} from "./export";
 import { imageHash } from "./hash";
 import { stageKeys } from "./stage-cache";
 import { createProcessingWorker } from "./worker";
@@ -31,7 +34,16 @@ export type RendererAsset = {
   blob: Blob;
 };
 
-export type RenderStage = { key: string; hash: string; url: string };
+export type RenderStage = {
+  key: string;
+  hash: string;
+  url: string;
+  width?: number;
+  height?: number;
+  logicalWidth?: number;
+  logicalHeight?: number;
+  resolutionDpi?: number;
+};
 export type TargetRenderResult = {
   targetId: string;
   assetId: string;
@@ -70,7 +82,18 @@ export function createRenderer(options: RendererOptions = {}) {
   const assets = new Map<string, RendererAsset>();
   const targets = new Map<string, TargetRenderResult>();
   const refs = new Map<string, Set<string>>();
-  const urls = new Map<string, { url: string; refs: number }>();
+  const urls = new Map<
+    string,
+    {
+      url: string;
+      refs: number;
+      width?: number;
+      height?: number;
+      logicalWidth?: number;
+      logicalHeight?: number;
+      resolutionDpi?: number;
+    }
+  >();
   const pending = new Map<
     number,
     {
@@ -152,7 +175,15 @@ export function createRenderer(options: RendererOptions = {}) {
         const stages = data.stages.map((stage) => {
           let resource = urls.get(stage.key);
           if (!resource && stage.blob) {
-            resource = { url: makeUrl(stage.blob), refs: 0 };
+            resource = {
+              url: makeUrl(stage.blob),
+              refs: 0,
+              width: stage.width,
+              height: stage.height,
+              logicalWidth: stage.logicalWidth,
+              logicalHeight: stage.logicalHeight,
+              resolutionDpi: stage.resolutionDpi,
+            };
             urls.set(stage.key, resource);
           }
           if (!resource)
@@ -160,9 +191,26 @@ export function createRenderer(options: RendererOptions = {}) {
               "A rendered preview could not be recovered.",
               "RenderFailed",
             );
+          if (stage.width !== undefined) resource.width = stage.width;
+          if (stage.height !== undefined) resource.height = stage.height;
+          if (stage.logicalWidth !== undefined)
+            resource.logicalWidth = stage.logicalWidth;
+          if (stage.logicalHeight !== undefined)
+            resource.logicalHeight = stage.logicalHeight;
+          if (stage.resolutionDpi !== undefined)
+            resource.resolutionDpi = stage.resolutionDpi;
           resource.refs += 1;
           stageRefs.push(stage.key);
-          return { key: stage.key, hash: stage.hash, url: resource.url };
+          return {
+            key: stage.key,
+            hash: stage.hash,
+            url: resource.url,
+            width: resource.width,
+            height: resource.height,
+            logicalWidth: resource.logicalWidth,
+            logicalHeight: resource.logicalHeight,
+            resolutionDpi: resource.resolutionDpi,
+          };
         });
         refs.set(info.targetId, new Set(stageRefs));
         emit({
@@ -299,6 +347,8 @@ export function createRenderer(options: RendererOptions = {}) {
             target.steps,
             asset.previewWidth,
             asset.previewHeight,
+            asset.width,
+            asset.height,
           ).filter((key) => urls.has(key))
         : [];
       for (const key of pinned) urls.get(key)!.refs += 1;
@@ -339,6 +389,8 @@ export function createRenderer(options: RendererOptions = {}) {
         pixels: asset.pixels.data,
         width: asset.previewWidth,
         height: asset.previewHeight,
+        sourceWidth: asset.width,
+        sourceHeight: asset.height,
         steps: [...target.steps],
         known: pinned,
       });
@@ -365,19 +417,37 @@ export function createRenderer(options: RendererOptions = {}) {
       worker?.postMessage({ remove: asset.sourceHash });
   };
 
-  const exportAsset = (assetId: string, steps: readonly Step[], format: string) =>
+  const exportAssetWithDetails = (
+    assetId: string,
+    steps: readonly Step[],
+    format: string,
+    exportConfig?: ExportStepConfig,
+  ): Promise<ExportImageResult> =>
     Effect.runPromise(
       Effect.tryPromise({
         try: async () => {
           const asset = assets.get(assetId);
           if (!asset) throw new Error("Source image is no longer available");
-          return await exportImageBlob(asset.url, [...steps], format);
+          return await exportImageResult(asset.url, [...steps], format, {
+            exportConfig,
+            sourceBlob: asset.blob,
+          });
         },
         catch: (error) =>
           new RendererError("Could not export image.", "ExportFailed", {
             cause: error,
           }),
       }),
+    );
+
+  const exportAsset = (
+    assetId: string,
+    steps: readonly Step[],
+    format: string,
+    exportConfig?: ExportStepConfig,
+  ) =>
+    exportAssetWithDetails(assetId, steps, format, exportConfig).then(
+      (res) => res.blob,
     );
 
   const dispose = () => {
@@ -416,6 +486,7 @@ export function createRenderer(options: RendererOptions = {}) {
     releaseTarget,
     removeAsset,
     exportAsset,
+    exportAssetWithDetails,
     dispose,
   };
 }

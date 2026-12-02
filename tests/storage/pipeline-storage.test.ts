@@ -168,4 +168,131 @@ describe("Pipeline JSON browser storage", () => {
     expect(saveSessionState(session, storage)).toBe(true);
     expect(loadSessionState(storage)).toEqual(session);
   });
+
+  test("serializes and validates full GIMP pipeline with Export step config in JSON", () => {
+    const storage = createMemoryStorage();
+    const gimpPipeline: RecipeDocument = {
+      version: 2,
+      name: "Shirt Black Print",
+      nodes: [
+        {
+          id: "n1",
+          parentId: ROOT_NODE_ID,
+          step: {
+            id: "s1",
+            type: "color_to_alpha",
+            name: "Color to alpha",
+            enabled: true,
+            value: 0,
+            color: "#ffffff",
+            alphaThreshold: 100,
+            blendMode: "replace",
+            opacity: 100,
+          },
+        },
+        {
+          id: "n2",
+          parentId: "n1",
+          step: {
+            id: "s2",
+            type: "scale_image",
+            name: "Scale image",
+            enabled: true,
+            value: 4000,
+            lockAspect: true,
+            interpolation: "cubic",
+            resolution: 250,
+            lockResolution: true,
+            resolutionUnit: "ppi",
+          },
+        },
+        {
+          id: "n3",
+          parentId: "n2",
+          step: {
+            id: "s3",
+            type: "threshold_alpha",
+            name: "Threshold alpha",
+            enabled: true,
+            value: 0.3,
+          },
+        },
+        {
+          id: "n4",
+          parentId: "n3",
+          step: {
+            id: "s4",
+            type: "brightness_contrast",
+            name: "Brightness-Contrast",
+            enabled: true,
+            value: -127,
+            brightness: 0,
+          },
+        },
+        {
+          id: "n5",
+          parentId: "n4",
+          step: {
+            id: "s5",
+            type: "threshold",
+            name: "Threshold",
+            enabled: true,
+            value: 255,
+            thresholdHigh: 255,
+            channel: "luma",
+          },
+        },
+        {
+          id: "n6",
+          parentId: "n5",
+          step: {
+            id: "s6",
+            type: "crop_to_content",
+            name: "Crop to content",
+            enabled: true,
+            value: 0,
+            cropMode: "auto",
+          },
+        },
+        {
+          id: "n7",
+          parentId: "n6",
+          step: {
+            id: "s7",
+            type: "export",
+            name: "Export",
+            enabled: true,
+            value: 0,
+            exportConfig: {
+              filenameTemplate: "{file-name} black.png",
+              format: "image/png",
+              compressionLevel: 0,
+              quality: 92,
+              pngTransparency: true,
+              backgroundColor: "#ffffff",
+              metadata: {
+                keepResolution: true,
+                keepColorProfile: true,
+                keepSoftware: false,
+                keepExif: false,
+              },
+            },
+          },
+        },
+      ],
+    };
+
+    const json = serializePipelineJson(gimpPipeline);
+    expect(parsePipelineJson(json)).toEqual(gimpPipeline);
+
+    savePipelineToStorage("Shirt Black Print", gimpPipeline, { storage });
+    const loaded = loadSavedPipelines(storage);
+    expect(loaded).toHaveLength(1);
+    expect(loaded[0].document).toEqual(gimpPipeline);
+
+    // Rejects invalid export compression level (> 9)
+    const bad = structuredClone(gimpPipeline);
+    bad.nodes[6].step.exportConfig!.compressionLevel = 12;
+    expect(parsePipelineJson(JSON.stringify(bad))).toBeNull();
+  });
 });

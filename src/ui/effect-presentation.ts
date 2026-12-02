@@ -10,7 +10,9 @@ export const categoryPresentation: Record<
   "Distort & Noise": { icon: "wave", description: "Geometric warps, grain, and lens fringes" },
   "Edge Detect": { icon: "edges", description: "Contours, reliefs, and sketch outlines" },
   Enhance: { icon: "sparkles", description: "Sharpening, local contrast, and dehazing" },
+  Output: { icon: "export", description: "Rename patterns, formats, compression, and metadata" },
   Tone: { icon: "sliders", description: "Exposure, brightness, contrast, and curves" },
+  Transform: { icon: "crop", description: "Scale dimensions, pixel density, and crop to content" },
 };
 
 export const effectPresentation = definitions;

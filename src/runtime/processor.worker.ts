@@ -1,4 +1,4 @@
-import { processPixels, histogramBins } from "../effects";
+import { processImage, histogramBins } from "../effects";
 import { StageCache } from "./stage-cache";
 import { imageHash } from "./hash";
 import type { WorkerRequest } from "./worker-protocol";
@@ -14,28 +14,60 @@ self.onmessage = (
       cache.remove(data.remove);
       return;
     }
-    const { id, imageId, sourceHash, pixels, width, height, steps, known } =
-      data;
+    const {
+      id,
+      imageId,
+      sourceHash,
+      pixels,
+      width,
+      height,
+      sourceWidth,
+      sourceHeight,
+      steps,
+      known,
+    } = data;
     try {
       // Full-resolution exports use a short-lived worker and need only the final pixels.
       if (!imageId) {
-        const result = processPixels(pixels, width, height, [...steps]);
+        const result = processImage(pixels, width, height, [...steps], {
+          preview: false,
+          sourceWidth: width,
+          sourceHeight: height,
+        });
         self.postMessage(
-          { id, pixels: result, width, height },
-          { transfer: [result.buffer] },
+          {
+            id,
+            pixels: result.data,
+            width: result.width,
+            height: result.height,
+            resolutionDpi: result.resolutionDpi,
+          },
+          { transfer: [result.data.buffer] },
         );
         return;
       }
       const stages = [];
-      const rendered = cache.render(sourceHash ?? "", pixels, width, height, [...steps]);
+      const rendered = cache.render(
+        sourceHash ?? "",
+        pixels,
+        width,
+        height,
+        [...steps],
+        sourceWidth ?? width,
+        sourceHeight ?? height,
+      );
       for (const stage of rendered) {
         let blob: Blob | undefined;
         if (!known?.includes(stage.key)) {
-          const canvas = new OffscreenCanvas(width, height);
+          const canvas = new OffscreenCanvas(stage.width, stage.height);
           canvas
             .getContext("2d")!
             .putImageData(
-              new ImageData(new Uint8ClampedArray(stage.pixels), width, height),
+              new ImageData(
+                new Uint8ClampedArray(stage.pixels),
+                stage.width,
+                stage.height,
+              ),
               0,
               0,
             );
@@ -43,8 +75,13 @@ self.onmessage = (
         }
         stages.push({
           key: stage.key,
-          hash: await imageHash(stage.pixels, width, height),
+          hash: await imageHash(stage.pixels, stage.width, stage.height),
           blob,
+          width: stage.width,
+          height: stage.height,
+          logicalWidth: stage.logicalWidth,
+          logicalHeight: stage.logicalHeight,
+          resolutionDpi: stage.resolutionDpi,
         });
       }
       self.postMessage({

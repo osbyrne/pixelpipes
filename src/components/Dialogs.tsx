@@ -15,7 +15,12 @@ import { IconButton } from "../ui/IconButton";
 import { Button } from "../ui/Button";
 import { GlassSwitch } from "../ui/Switch";
 import { EffectSlider } from "../ui/EffectSlider";
-import { definitions, effectGroups } from "../effects";
+import {
+  DEFAULT_EXPORT_CONFIG,
+  definitions,
+  effectGroups,
+} from "../effects";
+import { resolveExportFilename } from "../runtime";
 import { getLeaves, type RecipeDocument } from "../model/recipe-tree";
 import { serializePipelineJson } from "../storage";
 import { effectPresentation } from "../ui/effect-presentation";
@@ -52,6 +57,7 @@ function formatSavedTime(iso: string): string {
 const exportFormats = [
   { value: "image/png", label: "PNG — Lossless quality" },
   { value: "image/jpeg", label: "JPEG — Smaller file size" },
+  { value: "image/webp", label: "WebP — Modern web format" },
 ];
 
 const glassControls = [
@@ -73,6 +79,7 @@ export function Dialogs() {
   const undoHint = useShortcutHint("mod+z");
   const redoHint = useShortcutHint("mod+shift+z");
   const importHint = useShortcutHint("mod+o");
+  const pasteHint = useShortcutHint("mod+v");
   const pipelinesHint = useShortcutHint("mod+s");
 
   const [pipelineName, setPipelineName] = createSignal(e.document().name);
@@ -219,51 +226,97 @@ export function Dialogs() {
 
       <Show when={e.modal() === "export"}>
         <img
-          class="max-h-[220px] w-full rounded-xl bg-sunken object-contain"
+          class="max-h-[220px] w-full rounded-none bg-sunken object-contain"
           src={e.exportPreviewUrl()}
           alt="Export preview"
         />
-        <div class="flex justify-between pt-3 pb-5 text-[10px] text-muted tabular-nums">
+        <div class="flex justify-between pt-3 pb-4 text-[10px] text-muted tabular-nums">
           <span>
-            {e.activeImage()?.width ?? 0} × {e.activeImage()?.height ?? 0} px
+            {e.exportPreviewRender()?.logicalWidth ??
+              e.activeImage()?.width ??
+              0}{" "}
+            ×{" "}
+            {e.exportPreviewRender()?.logicalHeight ??
+              e.activeImage()?.height ??
+              0}{" "}
+            px
+            {e.exportPreviewRender()?.resolutionDpi
+              ? ` · ${Math.round(e.exportPreviewRender()!.resolutionDpi!)} ppi`
+              : ""}
           </span>
           <span>
             {e.exportSteps().filter((x) => x.enabled).length} active edits
           </span>
         </div>
-        <Select
-          items={exportFormats}
-          value={e.exportFormat()}
-          onValueChange={(next) => {
-            if (next) e.setExportFormat(next);
-          }}
+        <Show
+          when={e.activeExportStep()}
+          fallback={
+            <Select
+              items={exportFormats}
+              value={e.exportFormat()}
+              onValueChange={(next) => {
+                if (next) e.setExportFormat(next);
+              }}
+            >
+              <SelectLabel class="mb-2 block text-[11px] font-medium text-foreground-soft">
+                File format
+              </SelectLabel>
+              <SelectTrigger class="flex w-full items-center justify-between rounded-xl border border-border bg-background px-3 py-2.5 text-[12px] text-foreground transition-[border-color,box-shadow] duration-150 hover:border-border-strong liquid:rounded-[14px] liquid:glass-input liquid:hover:border-glass-edge-strong">
+                <SelectValue />
+                <Icon name="down" size={14} />
+              </SelectTrigger>
+              <SelectContent
+                class="z-60 m-0 w-[var(--anchor-width)] rounded-2xl border border-border-strong bg-surface-raised p-1.5 text-foreground shadow-[0_18px_46px_rgb(0_0_0/0.16)] liquid:glass-float"
+                sideOffset={6}
+              >
+                <For each={exportFormats}>
+                  {(format) => (
+                    <SelectItem
+                      class="flex cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-[12px] transition-colors duration-100 data-[highlighted]:bg-[color-mix(in_srgb,var(--foreground)_9%,transparent)]"
+                      value={format.value}
+                    >
+                      <span>{format.label}</span>
+                      <SelectItemIndicator class="inline-flex text-foreground">
+                        <Icon name="check" size={14} />
+                      </SelectItemIndicator>
+                    </SelectItem>
+                  )}
+                </For>
+              </SelectContent>
+            </Select>
+          }
         >
-          <SelectLabel class="mb-2 block text-[11px] font-medium text-foreground-soft">
-            File format
-          </SelectLabel>
-          <SelectTrigger class="flex w-full items-center justify-between rounded-xl border border-border bg-background px-3 py-2.5 text-[12px] text-foreground transition-[border-color,box-shadow] duration-150 hover:border-border-strong liquid:rounded-[14px] liquid:glass-input liquid:hover:border-glass-edge-strong">
-            <SelectValue />
-            <Icon name="down" size={14} />
-          </SelectTrigger>
-          <SelectContent
-            class="z-60 m-0 w-[var(--anchor-width)] rounded-2xl border border-border-strong bg-surface-raised p-1.5 text-foreground shadow-[0_18px_46px_rgb(0_0_0/0.16)] liquid:glass-float"
-            sideOffset={6}
-          >
-            <For each={exportFormats}>
-              {(format) => (
-                <SelectItem
-                  class="flex cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-[12px] transition-colors duration-100 data-[highlighted]:bg-[color-mix(in_srgb,var(--foreground)_9%,transparent)]"
-                  value={format.value}
-                >
-                  <span>{format.label}</span>
-                  <SelectItemIndicator class="inline-flex text-foreground">
-                    <Icon name="check" size={14} />
-                  </SelectItemIndicator>
-                </SelectItem>
-              )}
-            </For>
-          </SelectContent>
-        </Select>
+          {(exportNode) => {
+            const cfg = () =>
+              exportNode().step.exportConfig ?? DEFAULT_EXPORT_CONFIG;
+            const resolvedName = () =>
+              resolveExportFilename(cfg(), {
+                sourceFilename: e.activeImage()?.filename ?? "image.png",
+                pipelineName: e.document().name,
+                width:
+                  e.exportPreviewRender()?.logicalWidth ??
+                  e.activeImage()?.width,
+                height:
+                  e.exportPreviewRender()?.logicalHeight ??
+                  e.activeImage()?.height,
+              });
+            return (
+              <div class="rounded-2xl border border-border bg-surface/60 px-3.5 py-3 text-[11px] text-foreground-soft liquid:border-glass-edge liquid:bg-[color-mix(in_srgb,var(--foreground)_5%,transparent)]">
+                <div class="font-medium text-foreground">
+                  Using Export step config
+                </div>
+                <div class="mt-1 font-mono text-[11px] text-foreground-soft">
+                  {resolvedName()}
+                </div>
+                <div class="mt-1 text-[10px] text-muted">
+                  {cfg().format === "image/png"
+                    ? `PNG · Compression ${cfg().compressionLevel} · Transparency ${cfg().pngTransparency ? "on" : "off"}`
+                    : `${cfg().format === "image/jpeg" ? "JPEG" : "WebP"} · Quality ${cfg().quality}%`}
+                </div>
+              </div>
+            );
+          }}
+        </Show>
         <Button
           variant="primary"
           size="lg"
@@ -274,6 +327,19 @@ export function Dialogs() {
           <Icon name="download" size={17} />
           {e.exporting() ? "Preparing your image…" : "Download image"}
         </Button>
+        <Show when={e.exportNodes().length > 0 && (e.exportNodes().length > 1 || e.images().length > 1)}>
+          <Button
+            variant="secondary"
+            size="md"
+            class="mt-2 w-full"
+            disabled={e.exporting()}
+            onClick={() => void e.exportAllExportNodes()}
+          >
+            <Icon name="export" size={15} />
+            Run all export steps ({e.exportNodes().length * e.images().length}{" "}
+            files)
+          </Button>
+        </Show>
       </Show>
 
       <Show when={e.modal() === "pipelines"}>
@@ -551,6 +617,12 @@ export function Dialogs() {
             Import images
             <span class="font-mono text-[11px] text-muted">
               {importHint.text()}
+            </span>
+          </p>
+          <p class="m-0 flex justify-between px-1.5 py-2 text-[12px] text-foreground-soft">
+            Paste images
+            <span class="font-mono text-[11px] text-muted">
+              {pasteHint.text()}
             </span>
           </p>
           <p class="m-0 flex justify-between px-1.5 py-2 text-[12px] text-foreground-soft">

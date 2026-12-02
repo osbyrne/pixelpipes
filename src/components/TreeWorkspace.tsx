@@ -15,6 +15,8 @@ import {
   getChildren,
   resolvePath,
 } from "../model/recipe-tree";
+import { DEFAULT_EXPORT_CONFIG } from "../effects";
+import { resolveExportFilename } from "../runtime";
 import { effectPresentation } from "../ui/effect-presentation";
 import {
   clampCanvasPan,
@@ -310,8 +312,8 @@ export function TreeWorkspace() {
                   One effect tree across every image.
                 </h1>
                 <p class="mt-0 mb-6 max-w-[420px] leading-relaxed text-foreground-soft">
-                  Import images onto the canvas, then hover any image or pipe to
-                  insert effects or spawn new branches.
+                  Import, drop, or paste images onto the canvas, then hover any
+                  image or pipe to insert effects or spawn new branches.
                 </p>
                 <LiquidAction>
                   <button
@@ -450,7 +452,7 @@ export function TreeWorkspace() {
                     data-image-id={card.imageId}
                     data-node-id={card.nodeId}
                     class={[
-                      "tree-node-card group/card absolute z-[1] overflow-visible rounded-[12px] bg-transparent hover:z-[2]",
+                      "tree-node-card group/card absolute z-[1] overflow-visible rounded-none bg-transparent hover:z-[2]",
                       card.kind,
                       isExactSelected() && "selected",
                       isLinkedSelected() && "linked-selected",
@@ -488,10 +490,24 @@ export function TreeWorkspace() {
                                 </span>
                               </span>
                               <span class="truncate text-[9px] leading-[1.3] text-muted">
-                                {
-                                  effectPresentation[effectNode().step.type]
-                                    .description
-                                }
+                                {effectNode().step.type === "export"
+                                  ? resolveExportFilename(
+                                      effectNode().step.exportConfig ??
+                                        DEFAULT_EXPORT_CONFIG,
+                                      {
+                                        sourceFilename:
+                                          image()?.filename ?? "image.png",
+                                        pipelineName: e.document().name,
+                                        width:
+                                          render().logicalWidth ??
+                                          image()?.width,
+                                        height:
+                                          render().logicalHeight ??
+                                          image()?.height,
+                                      },
+                                    )
+                                  : effectPresentation[effectNode().step.type]
+                                      .description}
                               </span>
                               <Show when={appliedNames().length > 0}>
                                 <span class="truncate text-[9px] leading-[1.3] font-medium text-foreground-soft">
@@ -533,7 +549,7 @@ export function TreeWorkspace() {
 
                     <div
                       class={[
-                        "tree-node-inner relative size-full overflow-hidden rounded-[12px] transition-shadow duration-150",
+                        "tree-node-inner relative size-full overflow-hidden rounded-none transition-shadow duration-150",
                         isExactSelected()
                           ? "shadow-[0_0_0_2px_var(--foreground),var(--glass-float-shadow)]"
                           : isLinkedSelected()
@@ -573,7 +589,17 @@ export function TreeWorkspace() {
                                       }
                                     >
                                       <img
-                                        class="block size-full object-fill"
+                                        class={[
+                                          "block size-full",
+                                          render().width &&
+                                          render().height &&
+                                          Math.abs(
+                                            render().width! / render().height! -
+                                              card.width / card.height,
+                                          ) > 0.02
+                                            ? "bg-sunken/40 object-contain"
+                                            : "object-fill",
+                                        ]}
                                         src={render().url}
                                         alt={`${effectNode().step.name} preview for ${image()?.filename ?? "image"}`}
                                       />
