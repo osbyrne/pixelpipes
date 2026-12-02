@@ -14,6 +14,7 @@ async function addFiles(page: Page, names: string[]) {
 }
 
 const EFFECT_CATEGORY: Record<string, string> = {
+  "Color to alpha": "Color",
   Exposure: "Tone",
   Contrast: "Tone",
   Temperature: "Color",
@@ -96,6 +97,16 @@ test("Effect canvas supports pan/zoom, hover + pipe insertion, branching, undo/r
   await expect(page.locator(".tree-node-card.effect")).toHaveCount(6);
   await expect(page.locator(".tree-node-card img")).toHaveCount(8);
 
+  // Floating pill sits above each bare image and shows title, description, and applied effects chain.
+  const contrastCardArticle = page.locator(".tree-node-card.effect", { hasText: "Contrast" }).first();
+  const contrastPill = contrastCardArticle.locator(".tree-node-pill");
+  await expect(contrastPill).toContainText("Contrast");
+  await expect(contrastPill).toContainText("Expand or soften tonal separation.");
+  await expect(contrastPill).toContainText("Exposure → Temperature → Contrast");
+  const pillBox = (await contrastPill.boundingBox())!;
+  const imgBox = (await contrastCardArticle.locator(".tree-node-inner").boundingBox())!;
+  expect(pillBox.y + pillBox.height).toBeLessThanOrEqual(imgBox.y);
+
   // Spawn a brand-new sibling branch (Saturation) off Exposure via Exposure's hover + handle.
   await page.getByRole("button", { name: "Select Exposure on first.png" }).hover();
   await page.getByRole("button", { name: "Add new branch from Exposure on first.png" }).click();
@@ -103,7 +114,7 @@ test("Effect canvas supports pan/zoom, hover + pipe insertion, branching, undo/r
   await expect(page.locator(".tree-node-card.effect")).toHaveCount(8);
   await expect(page.locator(".tree-node-card img")).toHaveCount(10);
 
-  // Test zoom & pan on the canvas viewport.
+  // Test zoom, bounded pan (<= 100px past outermost cards), and Excalidraw-style minimap.
   const world = page.locator(".tree-canvas-world");
   await expect(world).toHaveAttribute("data-zoom", "1.00");
   await page.getByRole("button", { name: "Zoom in" }).click();
@@ -111,14 +122,50 @@ test("Effect canvas supports pan/zoom, hover + pipe insertion, branching, undo/r
   await page.getByRole("button", { name: "115%" }).click();
   await expect(world).toHaveAttribute("data-zoom", "1.00");
 
+  const minimap = page.locator(".canvas-minimap");
+  await expect(minimap).toBeVisible();
+  await expect(minimap.locator(".minimap-card")).toHaveCount(10);
+  await expect(minimap.locator(".minimap-viewport")).toBeVisible();
+  const minimapBox = (await minimap.boundingBox())!;
+  const controlsBox = (await page.locator(".canvas-controls").boundingBox())!;
+  expect(minimapBox.x).toBeLessThan(40);
+  expect(minimapBox.y + minimapBox.height).toBeLessThanOrEqual(controlsBox.y);
+
+  // Zoom in so the forest exceeds the viewport horizontally and vertically, then verify pan & 100px bounds.
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await expect(world).toHaveAttribute("data-zoom", "1.30");
+
   const viewportBox = (await page.locator(".tree-canvas-viewport").boundingBox())!;
-  const panBefore = Number(await world.getAttribute("data-pan-x"));
-  await page.mouse.move(viewportBox.x + viewportBox.width - 60, viewportBox.y + viewportBox.height - 90);
+  const emptyX = viewportBox.x + viewportBox.width / 2;
+  const emptyY = viewportBox.y + 24;
+  // Deselect first so we test the strict 100px viewport edge clamp without the left inspector inset.
+  await page.mouse.click(emptyX, emptyY);
+  await expect(page.locator(".tree-inspector")).toHaveCount(0);
+
+  // Drag far right/down — clamps at 100px past the leftmost/topmost card edges.
+  await page.mouse.move(emptyX, emptyY);
   await page.mouse.down();
-  await page.mouse.move(viewportBox.x + viewportBox.width - 160, viewportBox.y + viewportBox.height - 140);
+  await page.mouse.move(emptyX + 500, emptyY + 500);
+  await page.mouse.up();
+  const maxLeftPan = Number(await world.getAttribute("data-pan-x"));
+  const maxTopPan = Number(await world.getAttribute("data-pan-y"));
+  // At 1.3x zoom, minX=24 -> -(24 - 100) * 1.3 = 98.8 (rounded 99)
+  expect(maxLeftPan).toBeLessThanOrEqual(100);
+  expect(maxTopPan).toBeLessThanOrEqual(100);
+
+  // Drag left/up — pans smoothly within bounds.
+  await page.mouse.move(emptyX, emptyY);
+  await page.mouse.down();
+  await page.mouse.move(emptyX - 180, emptyY - 120);
   await page.mouse.up();
   const panAfter = Number(await world.getAttribute("data-pan-x"));
-  expect(panAfter).toBeLessThan(panBefore - 50);
+  expect(panAfter).toBeLessThan(maxLeftPan - 50);
+
+  // Clicking on the far right/bottom of the minimap navigates toward the rightmost/bottommost cards.
+  await page.mouse.click(minimapBox.x + minimapBox.width - 12, minimapBox.y + minimapBox.height - 12);
+  const panAfterMinimap = Number(await world.getAttribute("data-pan-x"));
+  expect(panAfterMinimap).toBeLessThan(panAfter);
 
   await page.getByRole("button", { name: "Fit canvas" }).click();
   await page.getByRole("button", { name: /\d+%/ }).click();
@@ -176,7 +223,29 @@ test("Effect canvas supports pan/zoom, hover + pipe insertion, branching, undo/r
   );
   expect([treeExport.width, treeExport.height]).toEqual(sourceDimensions);
 
+  // Add Color to alpha off source, tune target color + color & alpha thresholds, and export transparent pixels.
+  await page.mouse.click(emptyX, emptyY);
+  await page.getByRole("button", { name: "Select source first.png" }).hover();
+  await page.getByRole("button", { name: "Add new branch from first.png on first.png" }).click();
+  await pickEffectFromPopover(page, "Color to alpha");
+  await expect(page.getByLabel("Target color")).toHaveValue("#ffffff");
+  await page.getByRole("slider", { name: "Color threshold" }).fill("25");
+  await page.getByRole("slider", { name: "Alpha threshold" }).fill("75");
+  const c2aExport = await downloadPng(page, () =>
+    page.getByRole("button", { name: "Export selected" }).click(),
+  );
+  let hasReducedAlpha = false;
+  for (let i = 3; i < c2aExport.data.length; i += 4) {
+    if (c2aExport.data[i] < 255) {
+      hasReducedAlpha = true;
+      break;
+    }
+  }
+  expect(hasReducedAlpha).toBe(true);
+  await page.getByRole("button", { name: "Delete branch" }).click();
+
   // Duplicate variation, delete branch, undo, hover X removal on effect & source nodes.
+  await satFirstCard.click();
   await page.getByRole("button", { name: "Duplicate variation" }).click();
   await expect(page.locator(".tree-node-card.effect")).toHaveCount(10);
   await page.getByRole("button", { name: "Delete branch" }).click();
@@ -212,17 +281,31 @@ test("Accepts dropped images across the workspace and preserves transparent pixe
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.goto("/");
   const file = {
-    name: "alpha.png",
+    name: "alpha_transparent_very_long_unbroken_filename_example_2026_12_02.png",
     mimeType: "image/png",
     buffer: transparentPngFixture(),
   };
   await dispatchFileDrag(page, ".workspace-shell", "dragenter", file);
   await expect(page.getByText("Add images to your workspace")).toBeVisible();
   await dispatchFileDrag(page, ".workspace-shell", "drop", file);
-  await expect(page.getByRole("button", { name: "Select source alpha.png" })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Select source ${file.name}` })).toBeVisible();
 
-  await page.getByRole("button", { name: "Select source alpha.png" }).hover();
-  await page.getByRole("button", { name: "Add effect after alpha.png on alpha.png" }).click();
+  // Container matches the dropped 2x1 image's exact 2:1 aspect ratio with zero letterboxing.
+  const alphaCardBox = (await page.locator(".tree-node-card.source").boundingBox())!;
+  const alphaImgBox = (await page.locator(".tree-node-card.source img").boundingBox())!;
+  expect(alphaCardBox.width / alphaCardBox.height).toBeCloseTo(2, 1);
+  expect(Math.abs(alphaCardBox.width - alphaImgBox.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(alphaCardBox.height - alphaImgBox.height)).toBeLessThanOrEqual(1);
+
+  // Long filenames wrap cleanly inside the source inspector with no horizontal scrollbar.
+  await page.getByRole("button", { name: `Select source ${file.name}` }).click();
+  const overflowsHorizontally = await page
+    .locator(".tree-inspector")
+    .evaluate((el) => el.scrollWidth > el.clientWidth);
+  expect(overflowsHorizontally).toBe(false);
+
+  await page.getByRole("button", { name: `Select source ${file.name}` }).hover();
+  await page.getByRole("button", { name: `Add effect after ${file.name} on ${file.name}` }).click();
   await pickEffectFromPopover(page, "Exposure");
   await expect(page.locator(".tree-node-card.effect img")).toHaveCount(1);
 

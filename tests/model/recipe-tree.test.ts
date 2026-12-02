@@ -21,9 +21,13 @@ import {
   type RecipeDocument,
 } from "../../src/model/recipe-tree";
 import {
+  PAN_BOUNDARY_MARGIN,
   TREE_CARD_HEIGHT,
   TREE_CARD_WIDTH,
   cardKey,
+  clampCanvasPan,
+  fitImageCardSize,
+  getForestBounds,
   layoutForest,
 } from "../../src/model/tree-layout";
 
@@ -340,5 +344,40 @@ describe("RecipeTree model", () => {
       x1: layout.positions[cardKey("img-a", "exposure")].x + TREE_CARD_WIDTH,
       x2: aContrast.x,
     });
+  });
+
+  test("clampCanvasPan disallows panning more than 100px past any card edge", () => {
+    const layout = layoutForest(branchedDoc, ["img-a", "img-b"]);
+    const bounds = getForestBounds(layout)!;
+    const viewport = { width: 800, height: 600 };
+
+    // Attempting to pan far left / top clamps to 100px beyond minX / minY
+    const farTopLeft = clampCanvasPan({ x: 5000, y: 5000 }, 1, viewport, bounds);
+    expect(-farTopLeft.x).toBe(bounds.minX - PAN_BOUNDARY_MARGIN);
+    expect(-farTopLeft.y).toBe(bounds.minY - PAN_BOUNDARY_MARGIN);
+
+    // Attempting to pan far right / bottom clamps to 100px beyond maxX / maxY
+    const farBottomRight = clampCanvasPan({ x: -5000, y: -5000 }, 1, viewport, bounds);
+    expect(viewport.width - farBottomRight.x).toBe(bounds.maxX + PAN_BOUNDARY_MARGIN);
+    expect(viewport.height - farBottomRight.y).toBe(bounds.maxY + PAN_BOUNDARY_MARGIN);
+  });
+
+  test("layoutForest sizes each image's cards to match its natural aspect ratio", () => {
+    const portrait = fitImageCardSize(1000, 2000);
+    expect(portrait.width / portrait.height).toBeCloseTo(0.5, 2);
+
+    const wide = fitImageCardSize(2000, 1000);
+    expect(wide.width / wide.height).toBeCloseTo(2, 2);
+
+    const layout = layoutForest(branchedDoc, [
+      { id: "portrait", width: 1000, height: 2000 },
+      { id: "wide", width: 2000, height: 1000 },
+    ]);
+    const pCard = layout.positions[cardKey("portrait", ROOT_NODE_ID)];
+    const wCard = layout.positions[cardKey("wide", ROOT_NODE_ID)];
+    expect(pCard.width).toBe(portrait.width);
+    expect(pCard.height).toBe(portrait.height);
+    expect(wCard.width).toBe(wide.width);
+    expect(wCard.height).toBe(wide.height);
   });
 });

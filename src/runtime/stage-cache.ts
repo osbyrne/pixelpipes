@@ -10,10 +10,15 @@ export function stageKeys(
 ) {
   let key = `${PROCESSING_VERSION}:${width}x${height}:${sourceFingerprint}:`;
   return steps.map((step) => {
+    const extra =
+      step.type === "color_to_alpha"
+        ? [step.color ?? "#ffffff", step.alphaThreshold ?? 100]
+        : [];
     key += JSON.stringify([
       step.type,
       step.enabled,
       step.enabled ? step.value : 0,
+      ...(step.enabled ? extra : []),
     ]);
     return key;
   });

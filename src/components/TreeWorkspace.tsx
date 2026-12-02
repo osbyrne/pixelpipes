@@ -1,17 +1,25 @@
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import { Icon } from "../ui/Icon";
 import { useEditor } from "../editor/context";
 import {
   ROOT_NODE_ID,
   formatStepValue,
   getChildren,
+  resolvePath,
 } from "../model/recipe-tree";
-import { layoutForest, type TreeConnector } from "../model/tree-layout";
+import { effectPresentation } from "../ui/effect-presentation";
+import {
+  clampCanvasPan,
+  getForestBounds,
+  layoutForest,
+  type TreeConnector,
+} from "../model/tree-layout";
 import {
   EffectPickerMenu,
   createEffectPickerController,
 } from "./EffectPickerPopover";
 import { TreeInspector } from "./tree/TreeInspector";
+import { CanvasMinimap } from "./tree/CanvasMinimap";
 
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 2.5;
@@ -25,6 +33,7 @@ export function TreeWorkspace() {
   const [zoom, setZoom] = createSignal(1);
   const [panning, setPanning] = createSignal(false);
   const [hoveredEdgeKey, setHoveredEdgeKey] = createSignal<string | null>(null);
+  const [viewportSize, setViewportSize] = createSignal({ width: 0, height: 0 });
   const picker = createEffectPickerController();
 
   let viewportEl: HTMLDivElement | undefined;
@@ -39,11 +48,50 @@ export function TreeWorkspace() {
   const imageById = createMemo(
     () => new Map(e.images().map((image) => [image.id, image])),
   );
-  const layout = createMemo(() =>
-    layoutForest(
-      e.document(),
-      e.images().map((image) => image.id),
-    ),
+  const layout = createMemo(() => layoutForest(e.document(), e.images()));
+  const bounds = createMemo(() => getForestBounds(layout()));
+
+  const measureViewport = () => {
+    const rect = viewportEl?.getBoundingClientRect();
+    return rect && rect.width > 0 && rect.height > 0
+      ? { width: rect.width, height: rect.height }
+      : viewportSize();
+  };
+
+  const inspectorInset = createMemo(() => {
+    const vp = viewportSize();
+    return e.selectedNodeId() !== null && vp.width > 900 ? 292 : 0;
+  });
+
+  const setClampedPan = (next: { x: number; y: number }, nextZoom = zoom()) => {
+    const vp = measureViewport();
+    const inset = e.selectedNodeId() !== null && vp.width > 900 ? 292 : 0;
+    setPan(clampCanvasPan(next, nextZoom, vp, bounds(), undefined, inset));
+  };
+
+  onSettled(() => {
+    if (!viewportEl) return;
+    const sync = () => {
+      const rect = viewportEl?.getBoundingClientRect();
+      if (rect) setViewportSize({ width: rect.width, height: rect.height });
+    };
+    sync();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(sync);
+    observer.observe(viewportEl);
+    return () => observer.disconnect();
+  });
+
+  createEffect(
+    () => [bounds(), viewportSize(), zoom(), inspectorInset()] as const,
+    ([b, vp, z, inset]) => {
+      if (!b || vp.width <= 0 || vp.height <= 0) return;
+      const current = pan();
+      const clamped = clampCanvasPan(current, z, vp, b, undefined, inset);
+      if (clamped.x !== current.x || clamped.y !== current.y) {
+        setPan(clamped);
+      }
+    },
   );
 
   const zoomAt = (nextZoomRaw: number, clientX?: number, clientY?: number) => {
@@ -61,16 +109,19 @@ export function TreeWorkspace() {
         : (rect?.height ?? 0) / 2;
     const ratio = nextZoom / prevZoom;
     const currentPan = pan();
-    setPan({
-      x: anchorX - (anchorX - currentPan.x) * ratio,
-      y: anchorY - (anchorY - currentPan.y) * ratio,
-    });
     setZoom(nextZoom);
+    setClampedPan(
+      {
+        x: anchorX - (anchorX - currentPan.x) * ratio,
+        y: anchorY - (anchorY - currentPan.y) * ratio,
+      },
+      nextZoom,
+    );
   };
 
   const resetView = () => {
     setZoom(1);
-    setPan({ ...DEFAULT_PAN });
+    setClampedPan({ ...DEFAULT_PAN }, 1);
   };
 
   const fitView = () => {
@@ -88,10 +139,13 @@ export function TreeWorkspace() {
       Math.min(1, usableW / forest.width, usableH / forest.height),
     );
     setZoom(fitZoom);
-    setPan({
-      x: leftInset + Math.max(0, (usableW - forest.width * fitZoom) / 2),
-      y: topInset + Math.max(0, (usableH - forest.height * fitZoom) / 2),
-    });
+    setClampedPan(
+      {
+        x: leftInset + Math.max(0, (usableW - forest.width * fitZoom) / 2),
+        y: topInset + Math.max(0, (usableH - forest.height * fitZoom) / 2),
+      },
+      fitZoom,
+    );
   };
 
   const onPointerDown = (event: PointerEvent) => {
@@ -125,7 +179,7 @@ export function TreeWorkspace() {
     if (!dragOrigin.moved && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
       dragOrigin.moved = true;
     }
-    setPan({
+    setClampedPan({
       x: dragOrigin.panX + dx,
       y: dragOrigin.panY + dy,
     });
@@ -151,10 +205,11 @@ export function TreeWorkspace() {
       const factor = Math.exp(-event.deltaY * 0.008);
       zoomAt(zoom() * factor, event.clientX, event.clientY);
     } else {
-      setPan((prev) => ({
+      const prev = pan();
+      setClampedPan({
         x: prev.x - event.deltaX,
         y: prev.y - event.deltaY,
-      }));
+      });
     }
   };
 
@@ -336,6 +391,12 @@ export function TreeWorkspace() {
                   card.kind === "source"
                     ? image()?.filename ?? "source"
                     : node()?.step.name ?? "effect";
+                const appliedNames = () =>
+                  card.kind === "effect"
+                    ? (resolvePath(e.document(), card.nodeId)?.steps ?? [])
+                        .filter((step) => step.enabled)
+                        .map((step) => step.name)
+                    : [];
 
                 return (
                   <article
@@ -345,8 +406,60 @@ export function TreeWorkspace() {
                     style={{
                       left: `${card.x}px`,
                       top: `${card.y}px`,
+                      width: `${card.width}px`,
+                      height: `${card.height}px`,
                     }}
                   >
+                    <Show
+                      when={card.kind === "source"}
+                      fallback={
+                        <Show when={node()}>
+                          {(effectNode) => (
+                            <button
+                              class="tree-node-pill"
+                              type="button"
+                              onClick={() =>
+                                e.selectNode(card.nodeId, card.imageId)
+                              }
+                            >
+                              <span class="tree-pill-header">
+                                <strong>{effectNode().step.name}</strong>
+                                <span class="tree-pill-badge">
+                                  {formatStepValue(effectNode().step)}
+                                </span>
+                              </span>
+                              <span class="tree-pill-desc">
+                                {effectPresentation[effectNode().step.type].description}
+                              </span>
+                              <Show when={appliedNames().length > 0}>
+                                <span class="tree-pill-effects">
+                                  {appliedNames().join(" → ")}
+                                </span>
+                              </Show>
+                            </button>
+                          )}
+                        </Show>
+                      }
+                    >
+                      <Show when={image()}>
+                        {(img) => (
+                          <button
+                            class="tree-node-pill"
+                            type="button"
+                            onClick={() => e.selectNode(ROOT_NODE_ID, img().id)}
+                          >
+                            <span class="tree-pill-header">
+                              <strong>{img().filename}</strong>
+                              <span class="tree-pill-badge">
+                                {img().width} × {img().height}
+                              </span>
+                            </span>
+                            <span class="tree-pill-desc">Original image</span>
+                          </button>
+                        )}
+                      </Show>
+                    </Show>
+
                     <div class="tree-node-inner">
                       <Show
                         when={card.kind === "source"}
@@ -384,19 +497,6 @@ export function TreeWorkspace() {
                                       />
                                     </Show>
                                   </div>
-                                  <div class="tree-card-copy">
-                                    <strong>{effectNode().step.name}</strong>
-                                    <span>
-                                      {formatStepValue(effectNode().step)}
-                                    </span>
-                                    <small>
-                                      {render().status === "ready"
-                                        ? "Preview ready"
-                                        : render().status === "error"
-                                          ? "Preview error"
-                                          : "Rendering preview"}
-                                    </small>
-                                  </div>
                                 </button>
                                 <button
                                   class="tree-node-remove"
@@ -432,13 +532,6 @@ export function TreeWorkspace() {
                                     src={img().url}
                                     alt={`${img().filename} source`}
                                   />
-                                </div>
-                                <div class="tree-card-copy">
-                                  <strong>{img().filename}</strong>
-                                  <span>Original image</span>
-                                  <small>
-                                    {img().width} × {img().height}
-                                  </small>
                                 </div>
                               </button>
                               <button
@@ -486,40 +579,63 @@ export function TreeWorkspace() {
 
           <TreeInspector />
 
-          <div
-            class="ui-island canvas-controls"
-            role="group"
-            aria-label="Canvas zoom controls"
-          >
-            <button
-              aria-label="Zoom out"
-              title="Zoom out"
-              onClick={() => zoomAt(zoom() - 0.15)}
+          <div class="canvas-bottom-left">
+            <Show when={bounds() && viewportSize().width > 0 ? bounds() : undefined}>
+              {(b) => (
+                <CanvasMinimap
+                  layout={layout()}
+                  bounds={b()}
+                  pan={pan()}
+                  zoom={zoom()}
+                  viewport={viewportSize()}
+                  selectedNodeId={e.selectedNodeId()}
+                  activeImageId={e.activeImage()?.id}
+                  onNavigate={(worldX, worldY) => {
+                    const vp = measureViewport();
+                    setClampedPan({
+                      x: vp.width / 2 - worldX * zoom(),
+                      y: vp.height / 2 - worldY * zoom(),
+                    });
+                  }}
+                />
+              )}
+            </Show>
+
+            <div
+              class="ui-island canvas-controls"
+              role="group"
+              aria-label="Canvas zoom controls"
             >
-              <Icon name="minus" size={14} />
-            </button>
-            <button
-              class="canvas-zoom-readout"
-              title="Reset zoom to 100%"
-              onClick={resetView}
-            >
-              {Math.round(zoom() * 100)}%
-            </button>
-            <button
-              aria-label="Zoom in"
-              title="Zoom in"
-              onClick={() => zoomAt(zoom() + 0.15)}
-            >
-              <Icon name="plus" size={14} />
-            </button>
-            <span class="canvas-controls-divider" />
-            <button
-              aria-label="Fit canvas"
-              title="Fit all trees in view"
-              onClick={fitView}
-            >
-              <Icon name="fit" size={14} />
-            </button>
+              <button
+                aria-label="Zoom out"
+                title="Zoom out"
+                onClick={() => zoomAt(zoom() - 0.15)}
+              >
+                <Icon name="minus" size={14} />
+              </button>
+              <button
+                class="canvas-zoom-readout"
+                title="Reset zoom to 100%"
+                onClick={resetView}
+              >
+                {Math.round(zoom() * 100)}%
+              </button>
+              <button
+                aria-label="Zoom in"
+                title="Zoom in"
+                onClick={() => zoomAt(zoom() + 0.15)}
+              >
+                <Icon name="plus" size={14} />
+              </button>
+              <span class="canvas-controls-divider" />
+              <button
+                aria-label="Fit canvas"
+                title="Fit all trees in view"
+                onClick={fitView}
+              >
+                <Icon name="fit" size={14} />
+              </button>
+            </div>
           </div>
         </Show>
       </div>

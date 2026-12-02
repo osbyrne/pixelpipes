@@ -116,8 +116,32 @@ export function TreeInspector() {
                 </Switch>
               </label>
 
+              <Show when={node().step.type === "color_to_alpha"}>
+                <div class="color-picker-row">
+                  <label for="tree-target-color">Target color</label>
+                  <span class="color-picker-control">
+                    <output for="tree-target-color">
+                      {(node().step.color ?? "#ffffff").toUpperCase()}
+                    </output>
+                    <input
+                      id="tree-target-color"
+                      type="color"
+                      class="color-swatch-input"
+                      value={node().step.color ?? "#ffffff"}
+                      onInput={(event) =>
+                        e.updateNode(node().id, { color: event.currentTarget.value })
+                      }
+                    />
+                  </span>
+                </div>
+              </Show>
+
               <div class="slider-heading">
-                <label for="tree-effect-value">{def().name}</label>
+                <label for="tree-effect-value">
+                  {node().step.type === "color_to_alpha"
+                    ? "Color threshold"
+                    : def().name}
+                </label>
                 <output for="tree-effect-value">
                   {def().min < 0 && node().step.value > 0 ? "+" : ""}
                   {node().step.value}
@@ -127,7 +151,11 @@ export function TreeInspector() {
               <EffectSlider
                 id="tree-effect-value"
                 class="effect-slider"
-                label={`${def().name} amount`}
+                label={
+                  node().step.type === "color_to_alpha"
+                    ? "Color threshold"
+                    : `${def().name} amount`
+                }
                 min={def().min}
                 max={def().max}
                 step={def().step}
@@ -144,6 +172,32 @@ export function TreeInspector() {
                   {def().unit}
                 </span>
               </p>
+
+              <Show when={node().step.type === "color_to_alpha"}>
+                <div class="slider-heading">
+                  <label for="tree-alpha-threshold">Alpha threshold</label>
+                  <output for="tree-alpha-threshold">
+                    {node().step.alphaThreshold ?? 100} %
+                  </output>
+                </div>
+                <EffectSlider
+                  id="tree-alpha-threshold"
+                  class="effect-slider"
+                  label="Alpha threshold"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={node().step.alphaThreshold ?? 100}
+                  onEditStart={e.checkpoint}
+                  onEditEnd={e.endGesture}
+                  onChange={(alphaThreshold) =>
+                    e.updateNode(node().id, { alphaThreshold })
+                  }
+                />
+                <p class="range-caption">
+                  0%<span>100%</span>
+                </p>
+              </Show>
 
               <div class="inspector-actions">
                 <button

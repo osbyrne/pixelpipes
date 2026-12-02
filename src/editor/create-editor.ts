@@ -422,7 +422,7 @@ export function createEditor() {
 
   const updateNode = (
     nodeId: string,
-    patch: Partial<Pick<Step, "enabled" | "value">>,
+    patch: Partial<Pick<Step, "enabled" | "value" | "color" | "alphaThreshold">>,
   ) => {
     if (nodeId === ROOT_NODE_ID) return;
     const next = updateEffect(document(), nodeId, patch);

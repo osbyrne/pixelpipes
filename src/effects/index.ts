@@ -219,6 +219,37 @@ export function processPixels(
       }
     }
 
+    if (step.type === "color_to_alpha") {
+      const hex = step.color && /^#[0-9a-fA-F]{6}$/.test(step.color) ? step.color : "#ffffff";
+      const cr = parseInt(hex.slice(1, 3), 16) / 255;
+      const cg = parseInt(hex.slice(3, 5), 16) / 255;
+      const cb = parseInt(hex.slice(5, 7), 16) / 255;
+      const t1 = Math.max(0, Math.min(1, v / 100));
+      const t2 = Math.max(t1, Math.min(1, (step.alphaThreshold ?? 100) / 100));
+      const chAlpha = (p: number, c: number) => {
+        const d = Math.abs(p - c);
+        if (d <= t1) return 0;
+        if (d >= t2) return 1;
+        const hi = Math.min(t2, p < c ? c : 1 - c);
+        return d >= hi ? 1 : (d - t1) / Math.max(1e-6, hi - t1);
+      };
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i] / 255, g = data[i + 1] / 255, b = data[i + 2] / 255;
+        const a = Math.max(chAlpha(r, cr), chAlpha(g, cg), chAlpha(b, cb));
+        if (a <= 0) {
+          data[i + 3] = 0;
+        } else {
+          if (a < 1) {
+            data[i] = ((r - cr) / a + cr) * 255;
+            data[i + 1] = ((g - cg) / a + cg) * 255;
+            data[i + 2] = ((b - cb) / a + cb) * 255;
+          }
+          data[i + 3] = Math.round(data[i + 3] * a);
+        }
+      }
+      continue;
+    }
+
     const rad = (v * Math.PI) / 180, cos = Math.cos(rad), sin = Math.sin(rad);
     const hueM = step.type === "hue" ? [
       0.213 + cos * 0.787 - sin * 0.213, 0.715 - cos * 0.715 - sin * 0.715, 0.072 - cos * 0.072 + sin * 0.928,

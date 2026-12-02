@@ -558,17 +558,12 @@
 .tree-node-card {
   position: absolute;
   z-index: 1;
-  width: 256px;
-  height: 184px;
   overflow: visible;
-  border: 1px solid var(--px-border);
-  border-radius: 11px;
-  background: var(--px-gray-100);
-  transition: border-color 0.14s, box-shadow 0.14s;
+  border-radius: 10px;
+  background: transparent;
 }
 .tree-node-card:hover {
   z-index: 2;
-  border-color: var(--px-border-strong);
 }
 .tree-node-inner {
   position: relative;
@@ -576,14 +571,79 @@
   height: 100%;
   overflow: hidden;
   border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--px-border), var(--px-shadow-handle);
+  transition: box-shadow 0.14s;
 }
-.tree-node-card.selected {
+.tree-node-card:hover .tree-node-inner {
+  box-shadow: 0 0 0 1px var(--px-border-strong), var(--px-shadow-handle);
+}
+.tree-node-card.selected .tree-node-inner {
+  box-shadow: 0 0 0 2px var(--px-gray-1000), var(--px-shadow-island);
+}
+.tree-node-card.linked-selected .tree-node-inner {
+  box-shadow: 0 0 0 1.5px var(--px-gray-600), 0 0 0 3px var(--px-linked-ring);
+}
+.tree-node-pill {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: max(100%, 220px);
+  padding: 6px 10px;
+  border: 1px solid var(--px-border);
+  border-radius: 12px;
+  background: var(--px-island-bg);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--px-shadow-handle);
+  text-align: left;
+  cursor: pointer;
+}
+.tree-node-card:hover .tree-node-pill {
+  border-color: var(--px-border-strong);
+}
+.tree-node-card.selected .tree-node-pill {
   border-color: var(--px-gray-1000);
-  box-shadow: 0 0 0 1px var(--px-gray-1000);
 }
-.tree-node-card.linked-selected {
-  border-color: var(--px-gray-600);
-  box-shadow: 0 0 0 1px var(--px-linked-ring);
+.tree-pill-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.tree-pill-header strong {
+  overflow: hidden;
+  color: var(--px-gray-1000);
+  font-size: 11px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tree-pill-badge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--px-gray-200);
+  color: var(--px-gray-900);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tree-pill-desc,
+.tree-pill-effects {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9px;
+  line-height: 1.3;
+}
+.tree-pill-desc {
+  color: var(--px-gray-800);
+}
+.tree-pill-effects {
+  color: var(--px-gray-900);
+  font-weight: 500;
 }
 .node-branch-btn {
   right: -14px;
@@ -599,11 +659,56 @@
   opacity: 1;
   transform: translateY(-50%) scale(1);
 }
-.canvas-controls {
+.canvas-bottom-left {
   position: absolute;
   left: 16px;
   bottom: 16px;
   z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+.canvas-bottom-left > * {
+  pointer-events: auto;
+}
+.canvas-minimap {
+  width: 184px;
+  height: 112px;
+  overflow: hidden;
+  cursor: crosshair;
+}
+.canvas-minimap-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.minimap-connector {
+  fill: none;
+  stroke: var(--px-gray-600);
+  stroke-width: 1;
+  opacity: 0.7;
+}
+.minimap-card {
+  fill: var(--px-gray-300);
+  stroke: var(--px-border-strong);
+  stroke-width: 0.8;
+}
+.minimap-card.source {
+  fill: var(--px-gray-400);
+}
+.minimap-card.selected {
+  stroke: var(--px-gray-1000);
+  stroke-width: 1.4;
+}
+.minimap-viewport {
+  fill: var(--px-fill-active);
+  stroke: var(--px-gray-1000);
+  stroke-width: 1.2;
+}
+.canvas-controls {
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -773,45 +878,23 @@
   align-items: center;
   justify-content: center;
   width: 100%;
-  height: 112px;
+  height: 100%;
   overflow: hidden;
-  background: repeating-conic-gradient(
-      var(--px-checker-a) 0% 25%,
-      var(--px-checker-b) 0% 50%
-    )
-    50% / 14px 14px;
+  background: transparent;
 }
 .tree-thumbnail img {
+  display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: fill;
 }
 .thumbnail-status {
+  padding: 4px 10px;
+  border: 1px solid var(--px-border);
+  border-radius: 999px;
+  background: var(--px-island-bg);
   color: var(--px-gray-800);
   font-size: 11px;
-}
-.tree-card-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 9px 12px;
-  min-width: 0;
-}
-.tree-card-copy strong {
-  overflow: hidden;
-  color: var(--px-gray-1000);
-  font-size: 13px;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tree-card-copy span {
-  color: var(--px-gray-900);
-  font-size: 11px;
-}
-.tree-card-copy small {
-  color: var(--px-gray-800);
-  font-size: 10px;
 }
 .tree-node-remove {
   position: absolute;
@@ -847,7 +930,8 @@
   top: 16px;
   z-index: 12;
   width: 276px;
-  max-height: calc(100% - 88px);
+  max-height: calc(100% - 196px);
+  overflow-x: hidden;
   overflow-y: auto;
   padding: 18px;
   border-radius: 12px;
@@ -878,6 +962,7 @@
   font-family: var(--px-font);
   font-size: 17px;
   font-weight: 500;
+  overflow-wrap: anywhere;
 }
 .source-inspector p,
 .effect-inspector-title p {
@@ -981,15 +1066,37 @@
   color: var(--px-gray-900);
   font-size: 11px;
 }
-.switch-row {
+.switch-row,
+.color-picker-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 12px 0;
-  border-top: 1px solid var(--px-border-subtle);
   border-bottom: 1px solid var(--px-border-subtle);
   color: var(--px-gray-900);
   font-size: 12px;
+}
+.switch-row {
+  border-top: 1px solid var(--px-border-subtle);
+}
+.color-picker-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.color-picker-control output {
+  font-family: var(--px-font-mono);
+  font-size: 11px;
+  color: var(--px-gray-1000);
+}
+.color-swatch-input {
+  width: 28px;
+  height: 22px;
+  padding: 1px;
+  border: 1px solid var(--px-border-strong);
+  border-radius: 5px;
+  background: var(--px-gray-100);
+  cursor: pointer;
 }
 .slider-heading {
   display: flex;
@@ -1049,6 +1156,9 @@
 
 /* Responsive adjustments */
 @media (max-width: 900px) {
+  .canvas-minimap {
+    display: none;
+  }
   .tree-inspector {
     left: 12px;
     top: auto;

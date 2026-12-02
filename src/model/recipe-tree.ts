@@ -231,6 +231,9 @@ export function countBranchesThroughNode(
 
 export function formatStepValue(step: Step): string {
   if (!step.enabled) return "Bypassed";
+  if (step.type === "color_to_alpha") {
+    return `${(step.color ?? "#ffffff").toUpperCase()} · ${step.value}% / ${step.alphaThreshold ?? 100}%`;
+  }
   const def = definitions[step.type];
   const prefix = def.min < 0 && step.value > 0 ? "+" : "";
   return `${prefix}${step.value}${def.unit ? ` ${def.unit}` : ""}`;
@@ -256,8 +259,22 @@ export function renderSignature(
 ): string {
   return JSON.stringify([
     sourceFingerprint,
-    steps.map((step) => [step.type, step.enabled, step.enabled ? step.value : 0]),
+    steps.map((step) => [
+      step.type,
+      step.enabled,
+      step.enabled ? step.value : 0,
+      ...(step.enabled && step.type === "color_to_alpha"
+        ? [step.color ?? "#ffffff", step.alphaThreshold ?? 100]
+        : []),
+    ]),
   ]);
+}
+
+function createStep(type: Operation, stepId: string): Step {
+  const def = definitions[type];
+  return type === "color_to_alpha"
+    ? { id: stepId, type, name: def.name, value: def.initial, enabled: true, color: "#ffffff", alphaThreshold: 100 }
+    : { id: stepId, type, name: def.name, value: def.initial, enabled: true };
 }
 
 export function addChildEffect(
@@ -273,7 +290,6 @@ export function addChildEffect(
   ) {
     return document;
   }
-  const def = definitions[type];
   return {
     ...document,
     nodes: [
@@ -281,13 +297,7 @@ export function addChildEffect(
       {
         id: nodeId,
         parentId,
-        step: {
-          id: stepId,
-          type,
-          name: def.name,
-          value: def.initial,
-          enabled: true,
-        },
+        step: createStep(type, stepId),
       },
     ],
   };
@@ -309,17 +319,10 @@ export function insertEffectBetween(
     (node) => node.id === childId && node.parentId === parentId,
   );
   if (childIndex < 0) return document;
-  const def = definitions[type];
   const inserted: RecipeNode = {
     id: nodeId,
     parentId,
-    step: {
-      id: stepId,
-      type,
-      name: def.name,
-      value: def.initial,
-      enabled: true,
-    },
+    step: createStep(type, stepId),
   };
   const nextNodes = document.nodes.map((node) =>
     node.id === childId ? { ...node, parentId: nodeId } : node,
@@ -356,7 +359,7 @@ export function duplicateVariation(
 export function updateEffect(
   document: RecipeDocument,
   nodeId: string,
-  patch: Partial<Pick<Step, "enabled" | "value">>,
+  patch: Partial<Pick<Step, "enabled" | "value" | "color" | "alphaThreshold">>,
 ): RecipeDocument {
   return {
     ...document,

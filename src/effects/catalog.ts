@@ -45,6 +45,7 @@ const SPECS = {
   motion_blur: ["Motion blur", "Blur", "blur", "Linear directional speed blur.", 0, 30, 8, "px"],
   pixelize: ["Pixelize", "Blur", "grid", "Block-averaged retro mosaic tiles.", 1, 40, 8, "px", 1, 1],
   // Color
+  color_to_alpha: ["Color to alpha", "Color", "droplet", "Convert a chosen color into transparency with color and alpha thresholds.", 0, 100, 0, "%", 1, null],
   desaturate: ["Desaturate", "Color", "contrast", "Luminance-weighted black and white.", 0, 100, 100, "%"],
   hue: ["Hue rotate", "Color", "palette", "Rotate all hues around the color wheel.", -180, 180, 30, "°"],
   invert: ["Invert", "Color", "contrast", "Film-negative RGB color inversion.", 0, 100, 100, "%"],
@@ -88,6 +89,8 @@ export type Step = {
   name: string;
   enabled: boolean;
   value: number;
+  color?: string;
+  alphaThreshold?: number;
 };
 
 export const definitions = Object.fromEntries(
@@ -135,7 +138,20 @@ export function isValidStep(value: unknown): value is Step {
     return false;
   }
   const { min, max } = definitions[s.type];
-  return s.value >= min && s.value <= max;
+  if (s.value < min || s.value > max) return false;
+  if (s.color !== undefined && (typeof s.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(s.color))) {
+    return false;
+  }
+  if (
+    s.alphaThreshold !== undefined &&
+    (typeof s.alphaThreshold !== "number" ||
+      !Number.isFinite(s.alphaThreshold) ||
+      s.alphaThreshold < 0 ||
+      s.alphaThreshold > 100)
+  ) {
+    return false;
+  }
+  return true;
 }
 
 export const PREVIEW_MAX_SIZE = 800;

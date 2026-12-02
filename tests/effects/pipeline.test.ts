@@ -102,7 +102,7 @@ describe("non-destructive pipeline", () => {
     }
   });
 
-  test("all 37 GIMP effects are deterministic, preserve alpha, modify pixels at initial value, and respect neutral", () => {
+  test("all 38 GIMP effects are deterministic, preserve alpha (or reduce it for color_to_alpha), modify pixels at initial value, and respect neutral", () => {
     const width = 16;
     const height = 16;
     const image = new Uint8ClampedArray(width * height * 4);
@@ -125,7 +125,12 @@ describe("non-destructive pipeline", () => {
       expect(run1).toEqual(run2);
       expect(run1).not.toEqual(image);
       for (let i = 3; i < image.length; i += 4) {
-        expect(run1[i]).toBe(image[i]);
+        if (op === "color_to_alpha") {
+          expect(run1[i]).toBeLessThanOrEqual(image[i]);
+          if (image[i] === 0) expect(run1[i]).toBe(0);
+        } else {
+          expect(run1[i]).toBe(image[i]);
+        }
       }
       if (def.neutral !== null) {
         const neutral = processPixels(image, width, height, [
@@ -134,6 +139,44 @@ describe("non-destructive pipeline", () => {
         expect(neutral).toEqual(image);
       }
     }
+  });
+
+  test("color_to_alpha keys target color with color and alpha thresholds and unmixes semi-transparent edges", () => {
+    const src = new Uint8ClampedArray([
+      255, 255, 255, 255, // pure white
+      220, 220, 220, 255, // near white (distance ~0.137)
+      128, 128, 128, 255, // mid gray (distance ~0.498)
+      80, 80, 80, 255,    // dark gray (distance ~0.686)
+      0, 0, 0, 255,       // pure black
+    ]);
+
+    // Default GIMP thresholds: color=0%, alpha=100%, target=#ffffff
+    const base = processPixels(src, 5, 1, [
+      { ...step("color_to_alpha", 0), color: "#ffffff", alphaThreshold: 100 },
+    ]);
+    expect(base[3]).toBe(0); // pure white -> transparent
+    expect(base[19]).toBe(255); // pure black -> opaque
+    // Mid gray unmixes to black (~0,0,0) at ~50% alpha
+    expect(base[8]).toBe(0);
+    expect(base[9]).toBe(0);
+    expect(base[10]).toBe(0);
+    expect(base[11]).toBeGreaterThanOrEqual(126);
+    expect(base[11]).toBeLessThanOrEqual(128);
+
+    // Color threshold 20% turns near-white fully transparent; alpha threshold 60% keeps dark gray opaque
+    const tuned = processPixels(src, 5, 1, [
+      { ...step("color_to_alpha", 20), color: "#ffffff", alphaThreshold: 60 },
+    ]);
+    expect(tuned[7]).toBe(0); // near-white <= 20% -> fully transparent
+    expect(tuned[15]).toBe(255); // dark gray >= 60% -> fully opaque
+
+    // Custom key color (#00ff00) removes green while leaving red opaque
+    const chroma = new Uint8ClampedArray([0, 255, 0, 255, 255, 0, 0, 255]);
+    const keyed = processPixels(chroma, 2, 1, [
+      { ...step("color_to_alpha", 5), color: "#00ff00", alphaThreshold: 80 },
+    ]);
+    expect(keyed[3]).toBe(0);
+    expect([...keyed.slice(4, 8)]).toEqual([255, 0, 0, 255]);
   });
 
   test("invert, threshold, and pixelize produce exact expected outputs", () => {
