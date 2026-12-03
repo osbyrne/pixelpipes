@@ -12,5 +12,5 @@
     "noEmit": true,
     "types": ["vite/client", "bun"]
   },
-  "include": ["src", "tests", "vite.config.ts", "playwright.config.ts"]
+  "include": ["src", "tests", "stacks", "alchemy.run.ts", "vite.config.ts", "playwright.config.ts"]
 }

@@ -27,9 +27,27 @@ bun run build           # typecheck + production Vite build
 bun run preview         # serve production build (port 4173)
 bun run test            # unit tests (effects, runtime, recipe tree)
 bun run test:browser    # build + Playwright end-to-end tests
-bun run deploy:dry-run  # build + Wrangler dry run
-bun run deploy          # build + publish to Cloudflare Workers
+bun run deploy:plan     # typecheck + Alchemy deployment plan (prod)
+bun run deploy          # typecheck + Alchemy deploy to Cloudflare Workers (prod)
+bun run deploy:destroy  # destroy the prod Alchemy stack
 ```
+
+## Deployment (Alchemy + GitHub Actions)
+
+Infrastructure is defined in [alchemy.run.ts](alchemy.run.ts) using [Alchemy](https://alchemy.run) (`Cloudflare.Website.Vite` with `Cloudflare.state()`). Pushes to `main` automatically run [.github/workflows/deploy.yml](.github/workflows/deploy.yml) to typecheck, test, and deploy `pixelpipes` to `https://pixelpipes.osbyrne.workers.dev`.
+
+One-time setup for the target Cloudflare account (`osbyrne` / `7512ee540130ed1366a5034ae53d3c58`):
+
+1. **Bootstrap the remote Alchemy state store** once locally against the `osbyrne` account:
+   ```sh
+   bun alchemy profile create osbyrne
+   bun alchemy profile edit --profile osbyrne --add Cloudflare
+   bun alchemy state bootstrap --profile osbyrne
+   ```
+2. **Provision CI credentials as code** via [stacks/github.ts](stacks/github.ts) (mints a scoped Cloudflare Account API token and syncs `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` to GitHub Actions):
+   ```sh
+   GITHUB_TOKEN="$(gh auth token)" bun alchemy deploy --config stacks/github.ts --profile osbyrne --stage prod --yes
+   ```
 
 Install Playwright's Chromium browser once with `bunx playwright install chromium` if not already present.
 
