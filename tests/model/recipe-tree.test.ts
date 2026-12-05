@@ -379,5 +379,12 @@ describe("RecipeTree model", () => {
     expect(pCard.height).toBe(portrait.height);
     expect(wCard.width).toBe(wide.width);
     expect(wCard.height).toBe(wide.height);
+
+    // Every image aligns to the same vertical column at every step depth, even across mixed aspect ratios.
+    for (const nodeId of [ROOT_NODE_ID, "exposure", "contrast", "temperature", "other-branch"]) {
+      expect(layout.positions[cardKey("portrait", nodeId)].x).toBe(
+        layout.positions[cardKey("wide", nodeId)].x,
+      );
+    }
   });
 });

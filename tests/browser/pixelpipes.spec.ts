@@ -839,3 +839,56 @@ test("Pastes images from the clipboard onto the canvas and disambiguates duplica
 
   expect(pageErrors).toEqual([]);
 });
+
+test("Auto-focuses the search input when opening Add effect popover or dialog", async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.goto("/");
+
+  await addFiles(page, ["focus.png"]);
+  await expect(page.locator(".tree-node-card.source")).toHaveCount(1);
+
+  // Clicking '+' (Add effect) auto-focuses the popover search box and hides the redundant "Search all effects" item.
+  const addBtn = page.getByRole("button", { name: "Add effect after focus.png on focus.png" });
+  const addBoxBefore = (await addBtn.boundingBox())!;
+  await page.getByRole("button", { name: "Select source focus.png" }).hover();
+  await addBtn.hover();
+  const addBoxHovered = (await addBtn.boundingBox())!;
+  expect(addBoxHovered).toEqual(addBoxBefore);
+  await addBtn.click();
+  await expect(page.getByRole("menuitem", { name: /Search all effects/ })).toHaveCount(0);
+  const popoverSearch = page.getByRole("textbox", { name: "Search effects" });
+  await expect(popoverSearch).toBeVisible();
+  await expect(popoverSearch).toBeFocused();
+  await page.keyboard.type("gaussian");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Select Gaussian blur on focus.png" })).toBeVisible();
+
+  // Opening the Add effect dialog via keyboard shortcut also auto-focuses its search box.
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+  const dialogSearch = page.getByRole("textbox", { name: "Find an adjustment" });
+  await expect(dialogSearch).toBeVisible();
+  await expect(dialogSearch).toBeFocused();
+  await page.keyboard.type("sepia");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Select Sepia on focus.png" })).toBeVisible();
+
+  // Zooming to pixel level reaches up to 6400% and switches images to crisp pixelated rendering.
+  const zoomInBtn = page.getByRole("button", { name: "Zoom in" });
+  const world = page.locator(".tree-canvas-world");
+  for (let i = 0; i < 18; i++) {
+    await zoomInBtn.click();
+  }
+  await expect(world).toHaveAttribute("data-zoom", "64.00");
+  await expect(page.getByRole("button", { name: "6400%" })).toBeVisible();
+  await expect(page.locator(".tree-node-card.source img")).toHaveCSS(
+    "image-rendering",
+    "pixelated",
+  );
+  await expect(page.locator(".tree-node-card.effect img").first()).toHaveCSS(
+    "image-rendering",
+    "pixelated",
+  );
+
+  expect(pageErrors).toEqual([]);
+});

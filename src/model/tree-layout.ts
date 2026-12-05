@@ -102,15 +102,21 @@ export function layoutForest(
   let maxRight = 0;
 
   const rootLeaves = leafCount(ROOT_NODE_ID);
-
-  for (const entry of images) {
-    const imageId = typeof entry === "string" ? entry : entry.id;
-    const size =
+  const resolvedImages = images.map((entry) => ({
+    imageId: typeof entry === "string" ? entry : entry.id,
+    size:
       typeof entry === "string"
         ? { width: TREE_CARD_WIDTH, height: TREE_CARD_HEIGHT }
-        : fitImageCardSize(entry.width, entry.height);
+        : fitImageCardSize(entry.width, entry.height),
+  }));
+  const columnWidth = resolvedImages.reduce(
+    (max, item) => Math.max(max, item.size.width),
+    TREE_CARD_WIDTH > 0 ? 0 : TREE_CARD_WIDTH,
+  );
+  const depthStride = columnWidth + CONNECTOR_GAP;
+
+  for (const { imageId, size } of resolvedImages) {
     const leafStride = size.height + PILL_CLEARANCE;
-    const depthStride = size.width + CONNECTOR_GAP;
     const treeSpan = Math.max(size.height, rootLeaves * leafStride);
 
     const place = (

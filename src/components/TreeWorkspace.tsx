@@ -32,13 +32,20 @@ import { TreeInspector } from "./tree/TreeInspector";
 import { CanvasMinimap } from "./tree/CanvasMinimap";
 
 const MIN_ZOOM = 0.25;
-const MAX_ZOOM = 2.5;
+const MAX_ZOOM = 64;
 const DEFAULT_PAN = { x: 320, y: 92 };
 const clampZoom = (value: number) =>
   Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(value * 100) / 100));
 
+function stepZoom(current: number, direction: 1 | -1): number {
+  if (direction === 1) {
+    return current < 2 ? current + 0.15 : current * 1.5;
+  }
+  return current <= 2.15 ? current - 0.15 : current / 1.5;
+}
+
 const floatingHandleClass =
-  "absolute grid size-7 place-items-center rounded-full border border-border-strong bg-surface text-foreground shadow-[0_4px_12px_rgb(0_0_0/0.14)] opacity-0 transition-[opacity,transform,background-color,border-color,color,box-shadow] duration-150 ease-spring hover:border-primary hover:bg-primary hover:text-primary-foreground liquid:glass-pill liquid:hover:border-primary liquid:hover:bg-primary liquid:hover:bg-none liquid:hover:text-primary-foreground";
+  "absolute grid size-7 place-items-center rounded-full border border-border-strong bg-surface text-foreground shadow-[0_4px_12px_rgb(0_0_0/0.14)] opacity-0 transition-[opacity,background-color,border-color,color,box-shadow] duration-150 ease-spring hover:border-primary hover:bg-primary hover:text-primary-foreground liquid:glass-pill liquid:hover:border-primary liquid:hover:bg-primary liquid:hover:bg-none liquid:hover:text-primary-foreground";
 
 export function TreeWorkspace() {
   const e = useEditor();
@@ -262,12 +269,17 @@ export function TreeWorkspace() {
         onSelect: (operation) => {
           e.addEffect(operation, nodeId);
         },
-        onBrowseAll: () => e.openAddDialog(nodeId),
       },
     });
   };
 
-  const gridSize = () => Math.max(10, 22 * zoom());
+  const handleEdgePointerLeave = (key: string, event: PointerEvent) => {
+    const next = event.relatedTarget as Element | null;
+    if (next?.getAttribute?.("data-edge-key") === key) return;
+    setHoveredEdgeKey((prev) => (prev === key ? null : prev));
+  };
+
+  const gridSize = () => Math.max(10, Math.min(88, 22 * zoom()));
 
   return (
     <section
@@ -337,6 +349,7 @@ export function TreeWorkspace() {
               width: `${layout().width}px`,
               height: `${layout().height}px`,
               transform: `translate(${pan().x}px, ${pan().y}px) scale(${zoom()})`,
+              "--canvas-zoom": String(zoom()),
             }}
           >
             <svg
@@ -362,13 +375,12 @@ export function TreeWorkspace() {
                         d={d()}
                       />
                       <path
+                        data-edge-key={line.key}
                         class="pointer-events-stroke cursor-pointer fill-none stroke-transparent stroke-[26]"
                         d={d()}
                         onPointerEnter={() => setHoveredEdgeKey(line.key)}
-                        onPointerLeave={() =>
-                          setHoveredEdgeKey((prev) =>
-                            prev === line.key ? null : prev,
-                          )
+                        onPointerLeave={(event) =>
+                          handleEdgePointerLeave(line.key, event)
                         }
                       />
                     </g>
@@ -389,21 +401,18 @@ export function TreeWorkspace() {
                 return (
                   <button
                     type="button"
+                    data-edge-key={line.key}
                     class={[
                       floatingHandleClass,
-                      "z-[3] -translate-x-1/2 -translate-y-1/2 hover:scale-100 hover:opacity-100 focus-visible:scale-100 focus-visible:opacity-100",
-                      visible()
-                        ? "scale-100 opacity-100"
-                        : "scale-[0.8] opacity-0",
+                      "z-[3] -translate-x-1/2 -translate-y-1/2 hover:opacity-100 focus-visible:opacity-100",
+                      visible() ? "opacity-100" : "opacity-0",
                     ]}
                     style={{ left: `${midX()}px`, top: `${midY()}px` }}
                     aria-label={`Insert effect before ${childName()} on ${imageName()}`}
                     title={`Insert effect before ${childName()}`}
                     onPointerEnter={() => setHoveredEdgeKey(line.key)}
-                    onPointerLeave={() =>
-                      setHoveredEdgeKey((prev) =>
-                        prev === line.key ? null : prev,
-                      )
+                    onPointerLeave={(event) =>
+                      handleEdgePointerLeave(line.key, event)
                     }
                     onClick={(event) =>
                       openInsertPicker(event, line, childName())
@@ -611,6 +620,14 @@ export function TreeWorkspace() {
                                           ) > 0.02
                                             ? "max-h-full max-w-full object-contain"
                                             : "size-full object-fill",
+                                          (card.width * zoom()) /
+                                            Math.max(
+                                              1,
+                                              render().width ??
+                                                image()?.previewWidth ??
+                                                card.width,
+                                            ) >=
+                                            1.5 && "[image-rendering:pixelated]",
                                         ]}
                                         src={render().url}
                                         alt={`${effectNode().step.name} preview for ${image()?.filename ?? "image"}`}
@@ -620,7 +637,7 @@ export function TreeWorkspace() {
                                 </button>
                                 <button
                                   type="button"
-                                  class="absolute top-2 right-2 grid size-6.5 scale-90 cursor-pointer place-items-center rounded-full border border-border bg-background/88 text-foreground-soft opacity-0 transition-[opacity,transform,background-color,color,border-color,box-shadow] duration-150 ease-spring group-focus-within/card:scale-100 group-focus-within/card:opacity-100 group-hover/card:scale-100 group-hover/card:opacity-100 hover:scale-100 hover:bg-surface-hover hover:text-foreground hover:opacity-100 focus-visible:scale-100 focus-visible:opacity-100 liquid:glass-pill"
+                                  class="absolute top-2 right-2 grid size-6.5 cursor-pointer place-items-center rounded-full border border-border bg-background/88 text-foreground-soft opacity-0 transition-[opacity,background-color,color,border-color,box-shadow] duration-150 ease-spring group-focus-within/card:opacity-100 group-hover/card:opacity-100 hover:bg-surface-hover hover:text-foreground hover:opacity-100 focus-visible:opacity-100 liquid:glass-pill"
                                   aria-label={`Remove ${effectNode().step.name} on ${image()?.filename ?? "image"}`}
                                   title={`Remove ${effectNode().step.name}`}
                                   onClick={(event) => {
@@ -651,7 +668,12 @@ export function TreeWorkspace() {
                               >
                                 <div class="flex size-full items-center justify-center overflow-hidden bg-transparent">
                                   <img
-                                    class="transparency-grid block size-full object-fill"
+                                    class={[
+                                      "transparency-grid block size-full object-fill",
+                                      (card.width * zoom()) /
+                                        Math.max(1, img().width) >=
+                                        1.5 && "[image-rendering:pixelated]",
+                                    ]}
                                     src={img().url}
                                     alt={`${img().filename} source`}
                                   />
@@ -659,7 +681,7 @@ export function TreeWorkspace() {
                               </button>
                               <button
                                 type="button"
-                                class="absolute top-2 right-2 grid size-6.5 scale-90 cursor-pointer place-items-center rounded-full border border-border bg-background/88 text-foreground-soft opacity-0 transition-[opacity,transform,background-color,color,border-color,box-shadow] duration-150 ease-spring group-focus-within/card:scale-100 group-focus-within/card:opacity-100 group-hover/card:scale-100 group-hover/card:opacity-100 hover:scale-100 hover:bg-surface-hover hover:text-foreground hover:opacity-100 focus-visible:scale-100 focus-visible:opacity-100 liquid:glass-pill"
+                                class="absolute top-2 right-2 grid size-6.5 cursor-pointer place-items-center rounded-full border border-border bg-background/88 text-foreground-soft opacity-0 transition-[opacity,background-color,color,border-color,box-shadow] duration-150 ease-spring group-focus-within/card:opacity-100 group-hover/card:opacity-100 hover:bg-surface-hover hover:text-foreground hover:opacity-100 focus-visible:opacity-100 liquid:glass-pill"
                                 aria-label={`Remove ${img().filename}`}
                                 title={`Remove ${img().filename}`}
                                 onClick={(event) => {
@@ -679,8 +701,8 @@ export function TreeWorkspace() {
                       type="button"
                       class={[
                         floatingHandleClass,
-                        "top-1/2 -right-3.5 z-[4] -translate-y-1/2 scale-[0.82] group-focus-within/card:scale-100 group-focus-within/card:opacity-100 group-hover/card:scale-100 group-hover/card:opacity-100 hover:scale-100 hover:opacity-100 focus-visible:scale-100 focus-visible:opacity-100",
-                        isExactSelected() && "scale-100 opacity-100",
+                        "top-1/2 -right-3.5 z-[4] -translate-y-1/2 group-focus-within/card:opacity-100 group-hover/card:opacity-100 hover:opacity-100 focus-visible:opacity-100",
+                        isExactSelected() && "opacity-100",
                       ]}
                       aria-label={
                         hasChildren()
@@ -745,13 +767,13 @@ export function TreeWorkspace() {
                 class="relative z-10 inline-flex h-7 min-w-7 items-center justify-center rounded-full border-0 bg-transparent px-1.5 text-[11px] text-foreground-soft tabular-nums transition-[background-color,color] duration-150 hover:bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)] hover:text-foreground"
                 aria-label="Zoom out"
                 title="Zoom out"
-                onClick={() => zoomAt(zoom() - 0.15)}
+                onClick={() => zoomAt(stepZoom(zoom(), -1))}
               >
                 <Icon name="minus" size={14} />
               </button>
               <button
                 type="button"
-                class="relative z-10 inline-flex h-7 min-w-12 items-center justify-center rounded-full border-0 bg-transparent px-1.5 text-[11px] font-medium text-foreground tabular-nums transition-[background-color,color] duration-150 hover:bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)]"
+                class="relative z-10 inline-flex h-7 min-w-12 items-center justify-center rounded-full border-0 bg-transparent px-1.5 text-[11px] font-medium whitespace-nowrap text-foreground tabular-nums transition-[background-color,color] duration-150 hover:bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)]"
                 title="Reset zoom to 100%"
                 onClick={resetView}
               >
@@ -762,7 +784,7 @@ export function TreeWorkspace() {
                 class="relative z-10 inline-flex h-7 min-w-7 items-center justify-center rounded-full border-0 bg-transparent px-1.5 text-[11px] text-foreground-soft tabular-nums transition-[background-color,color] duration-150 hover:bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)] hover:text-foreground"
                 aria-label="Zoom in"
                 title="Zoom in"
-                onClick={() => zoomAt(zoom() + 0.15)}
+                onClick={() => zoomAt(stepZoom(zoom(), 1))}
               >
                 <Icon name="plus" size={14} />
               </button>

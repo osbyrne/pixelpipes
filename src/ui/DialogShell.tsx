@@ -15,6 +15,7 @@ export function DialogShell(props: {
   label: string;
   title: string;
   subtitle?: string;
+  initialFocus?: string;
   children: Element;
 }) {
   return (
@@ -28,6 +29,7 @@ export function DialogShell(props: {
       <DialogContent
         class="fixed inset-0 z-50 m-auto h-fit max-h-[min(90dvh,calc(100dvh-2rem))] w-[min(30rem,calc(100vw-1.5rem))] overflow-x-hidden overflow-y-auto rounded-3xl border border-border bg-background p-6 text-foreground shadow-[0_24px_64px_-16px_rgb(0_0_0/0.28)] outline-none transition-[opacity,translate] duration-240 ease-spring data-[ending-style]:translate-y-3 data-[ending-style]:opacity-0 data-[ending-style]:duration-150 data-[starting-style]:translate-y-3 data-[starting-style]:opacity-0 liquid:glass-float sm:p-7"
         aria-label={props.label}
+        initialFocus={props.initialFocus}
       >
         <div class="flex items-center justify-between gap-3">
           <DialogTitle class="m-0 font-sans text-2xl font-medium tracking-[-0.03em] text-foreground">

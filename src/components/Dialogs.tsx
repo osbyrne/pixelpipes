@@ -86,6 +86,7 @@ export function Dialogs() {
   const [showJsonEditor, setShowJsonEditor] = createSignal(false);
   const [jsonDraft, setJsonDraft] = createSignal("");
   let jsonFileInput: HTMLInputElement | undefined;
+  let addSearchInput: HTMLInputElement | undefined;
 
   createEffect(
     () => e.modal(),
@@ -94,6 +95,9 @@ export function Dialogs() {
         setPipelineName(e.document().name);
         setShowJsonEditor(false);
         setJsonDraft(serializePipelineJson(e.document()));
+      }
+      if (currentModal === "add") {
+        requestAnimationFrame(() => addSearchInput?.focus());
       }
     },
   );
@@ -167,17 +171,29 @@ export function Dialogs() {
       label={copy()[0]}
       title={copy()[1]}
       subtitle={copy()[2]}
+      initialFocus={e.modal() === "add" ? "[data-add-effect-search]" : undefined}
     >
       <Show when={e.modal() === "add"}>
         <div class="flex items-center gap-2.5 rounded-xl border border-border bg-background px-3 py-2.5 text-muted transition-[border-color,box-shadow] duration-150 focus-within:border-foreground focus-within:shadow-[0_0_0_2px_color-mix(in_srgb,var(--foreground)_16%,transparent)] liquid:rounded-[14px] liquid:glass-input liquid:focus-within:border-glass-edge-strong">
           <Icon name="search" size={17} />
           <Input
+            ref={(el) => (addSearchInput = el)}
+            data-add-effect-search=""
             autofocus
             aria-label="Find an adjustment"
             class="min-w-0 flex-1 border-0 bg-transparent text-[12px] text-foreground outline-none placeholder:text-muted focus-visible:outline-none"
             placeholder={`Search ${Object.keys(definitions).length} effects…`}
             value={e.query()}
             onValueChange={(val) => e.setQuery(val)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                const first = filteredGroups()[0]?.operations[0];
+                if (first) {
+                  event.preventDefault();
+                  e.addEffect(first);
+                }
+              }
+            }}
           />
         </div>
         <div class="mt-3.5 flex max-h-[380px] flex-col gap-1 overflow-y-auto pr-1">

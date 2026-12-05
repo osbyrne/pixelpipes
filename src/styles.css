@@ -440,5 +440,6 @@
     var(--checker-b) 180deg 270deg,
     var(--checker-a) 270deg
   );
-  background-size: 16px 16px;
+  background-size: calc(16px / var(--canvas-zoom, 1))
+    calc(16px / var(--canvas-zoom, 1));
 }
